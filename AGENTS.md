@@ -52,8 +52,12 @@ src/
     ├── firebase/        # config, auth, firestore, storage, members, relationships, activity
     ├── hooks/           # useAuth, useTree, usePerson, usePhotos, useDocuments, etc.
     ├── stores/          # authStore, treeStore
-    ├── types/           # Person, Tree, Relationship, Activity, media, events
-    └── utils/           # validation, gedcom, exportZip, familyTreeLayout, relationshipCalculator
+    ├── gedcom/          # GEDCOM lexer, dates, parser, living inference, import plan, export, synthetic generator
+    ├── tree/            # familyIndex, chartLayouts, search, treeChecker, commitGedcomImport
+    ├── person/          # lifeEvents (person page timeline and sources)
+    ├── types/           # Person, Tree, Relationship, Activity, media, events, genealogy
+    └── utils/           # validation, gedcom (re-exports), exportZip, familyTreeLayout, relationshipCalculator
+scripts/               # gedcom:inspect, gedcom:synthetic, emulator:seed (tsx)
 firestore.rules          # Deploy with Firebase CLI
 storage.rules
 firebase.json
@@ -72,7 +76,9 @@ Browser (Next.js client components)
 
 **Data model highlights:**
 - Trees: `trees/{treeId}` with `userId`, `isPublic`, `memberIds[]`, `rootPersonId`
-- Relationships: tree-level subcollection `trees/{treeId}/relationships/` (not per-person)
+- Relationships: tree-level subcollection `trees/{treeId}/relationships/` (not per-person); parent-child links carry `pedigree` (absent = birth)
+- Sources: `trees/{treeId}/sources/` (GEDCOM SOUR records); citations live on people, facts, and families
+- Person detail: public doc (name, gender, isLiving) + `restricted/profile` (vitals, date text, places, altNames, treeId) + `restricted/genealogy` (facts, names, notes, citations, media links, preserved vendor tags)
 - Persons: `trees/{treeId}/persons/{personId}` with nested photos, documents, events
 - Members: `trees/{treeId}/members/{userId}` with `editor` | `viewer` roles
 - Activity: `trees/{treeId}/activity/` append-only log
@@ -89,6 +95,9 @@ Browser (Next.js client components)
 - Tree view: D3 connected pedigree (ancestors up, descendants down, spouses side-by-side), list view toggle, re-root, search
 - Person CRUD with biographical fields; tabbed detail (Overview, Photos, Documents, Timeline)
 - Relationship CRUD (parent/child/spouse) with duplicate, cycle, and age warnings
+- GEDCOM 5.5.1 import sized for Ancestry exports (3,000+ people) and full-fidelity export (`src/lib/gedcom/`)
+- Pedigree / descendants / family / connected views, people search with surname and place indexes, Tree Checker (`src/lib/tree/`)
+- Living-person privacy: no death record and born < 100 years ago ⇒ owner and editors only
 - Inferred siblings and step-relationships (computed at display time, not stored)
 - Relationship calculator (BFS path between two persons)
 - Photo gallery, document upload, timeline events
@@ -198,7 +207,7 @@ No automated integration tests. Unit tests run via Vitest (`npm test`) for auth 
 | `src/lib/firebase/firestore.ts` | Cascade delete, batch limits, tree ownership |
 | `src/lib/firebase/members.ts` | Sharing invites, `memberIds` array sync |
 | `src/lib/firebase/relationships.ts` | Graph integrity; `buildAdjacencyMap` is canonical |
-| `src/lib/utils/gedcom.ts` | Import/export correctness; GEDCOM ID mapping |
+| `src/lib/gedcom/` | Import/export correctness; run the 3,050-person synthetic tests after changes |
 | `src/lib/utils/familyTreeLayout.ts` | Layout algorithm; changes affect all tree rendering |
 | `src/components/tree/FamilyTree.tsx` | Large D3 component; easy to break zoom/pan/selection |
 | `firebase.json` | Contains project-specific bucket name |

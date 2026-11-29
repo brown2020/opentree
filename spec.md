@@ -21,7 +21,7 @@ Licensed under **GNU AGPL v3**. Deployed on **Vercel** with **Firebase** as the 
 | Family historians | Build accurate trees, attach sources and media, export and preserve data |
 | Casual genealogists | Quick onboarding, intuitive tree view, add parents/grandparents without training |
 | Collaborating families | Share a tree with relatives; editors contribute, viewers browse |
-| Privacy-conscious users | Control public vs private visibility; *(living-person redaction planned — see gaps)* |
+| Privacy-conscious users | Control public vs private visibility; living people (no death record, born < 100 years ago) are anonymized for everyone but the owner and editors |
 | Open-source advocates | Self-hostable stack, no vendor lock-in, inspectable code |
 
 ### Core workflows
@@ -46,7 +46,7 @@ Licensed under **GNU AGPL v3**. Deployed on **Vercel** with **Firebase** as the 
 
 ## 2. Current application state
 
-*Verified by code review, July 2026. Items marked **(inferred)** are conclusions from code inspection, not user-tested claims.*
+*Verified by code review, July 2026; updated November 2026. Items marked **(inferred)** are conclusions from code inspection, not user-tested claims.*
 
 ### What the app does today
 
@@ -63,24 +63,26 @@ OpenTree is a fully client-rendered Next.js app. Users authenticate via Firebase
 | Onboarding wizard | ✅ | 3-step first-tree flow when user has zero trees |
 | Dashboard | ✅ | Owned + shared trees, person counts, activity summary |
 | Create / delete trees | ✅ | Cascade delete of persons, relationships, members, activity, storage |
-| D3 family tree visualization | ✅ | Custom BFS layout (`familyTreeLayout.ts`), zoom/pan, re-root |
-| List view toggle | ✅ | Alternative to tree visualization |
-| In-tree search | ✅ | Filter by name; selects and re-roots |
+| Tree views | ✅ | Pedigree (ancestors), descendants, family group, and connected (D3) views; pan/zoom; jump-to-person; fast at 3,000+ people |
+| People search & indexes | ✅ | Name (prefix + Soundex), birth/death ranges, any place, gender, living; surname and place indexes |
+| In-tree search | ✅ | Header search jumps the current chart to a person |
+| Tree Checker | ✅ | Child before parent, parent too young/old, death before birth, marriage before 14, duplicates, etc. |
 | Person CRUD | ✅ | Full biographical fields + `isLiving` flag |
 | Relationship CRUD | ✅ | Parent, child, spouse; tree-level storage |
 | Relationship validation | ✅ | Duplicates, cycles, age warnings (warnings, not hard blocks) |
 | Inferred siblings | ✅ | From shared parents |
 | Inferred step-relationships | ✅ | Computed on person detail page |
-| Relationship calculator | ✅ | BFS shortest path + cousin degree |
-| Person detail tabs | ✅ | Overview, Photos, Documents, Timeline |
+| Relationship calculator | ✅ | Common ancestors; greats, cousins N× removed, half, step, in-law |
+| Person detail tabs | ✅ | Overview (facts & events timeline, family panel, notes, sources, media links), Photos, Documents, Timeline |
 | Photo gallery | ✅ | Upload, lightbox, set profile photo, delete |
 | Document management | ✅ | Typed uploads (PDF/images), view, delete |
 | Timeline events | ✅ | Birth, death, marriage, etc. |
-| GEDCOM export | ✅ | Client-side 5.5.1 generation |
-| GEDCOM import | ✅ | Preview modal with counts and sample names before merge |
+| GEDCOM export | ✅ | Client-side 5.5.1 with facts, names, notes, sources/citations, media links, step/adoptive links, preserved vendor tags |
+| GEDCOM import | ✅ | Ancestry-scale (tested at 3,050 people): qualified dates, alternate names, multiple spouses, step/adoptive links, notes, sources/citations (`_APID`), media links, vendor tags; preview, batched writes with progress |
 | Full ZIP export | ✅ | GEDCOM + all photos/documents per person |
 | Member sharing | ✅ | Invite by email; pending invites for users without accounts |
-| Public/private toggle | ✅ | Toggle + guest route at `/tree/[treeId]/public`; living-person redaction for guests |
+| Public/private toggle | ✅ | Toggle + guest route at `/tree/[treeId]/public` |
+| Living-person privacy | ✅ | No death record + born < 100 years ago ⇒ anonymized ("Living Surname") for viewers and guests; enforced in rules for profiles, genealogy, and media |
 | Activity feed | ✅ | All CRUD paths log via hooks; per-tree and dashboard feeds |
 | User settings | ✅ | Display name, photo, password, theme |
 | Dark mode | ✅ | system/light/dark via localStorage |
@@ -126,10 +128,13 @@ No third-party analytics, payment, email delivery (beyond Firebase Auth emails),
 ```
 users/{userId}
 trees/{treeId}
-  ├── relationships/{id}     type: parent-child | spouse
+  ├── relationships/{id}     type: parent-child (pedigree) | spouse (marriage/divorce text, place, family facts)
+  ├── sources/{id}           GEDCOM SOUR records (title, author, repository, _APID)
   ├── members/{userId}       role: editor | viewer
   ├── activity/{id}          append-only audit log
-  └── persons/{personId}
+  └── persons/{personId}       name, gender, isLiving (public fields)
+        ├── restricted/profile    dates, places, bio, date text, places[], altNames[], treeId
+        ├── restricted/genealogy  facts, names, notes, citations, media links, tags, preserved tags
         ├── photos/{id}
         ├── documents/{id}
         └── events/{id}
@@ -161,7 +166,10 @@ Storage files live under `users/{ownerId}/trees/{treeId}/persons/...` regardless
 | Activity logging incomplete | ~~Not all CRUD paths~~ **Fixed in Milestone 5** — centralized hook-based logging |
 | No duplicate-person detection | ✅ | Name + birth year similarity warning on add person and GEDCOM import preview |
 | No person merge | Fixing duplicates requires manual cleanup |
-| No source/citation model | Records cannot be attached as structured sources |
+| Sources are import/export only | Imported sources and citations display on person pages; there is no UI yet to add or edit sources by hand |
+| Living-person names on public trees | Anonymized in the UI and exports, but the public person document (name, gender, isLiving) is still readable via the Firestore API |
+| GEDCOM media files | Links are kept; files are not downloaded from Ancestry (Ancestry's GEDCOM does not include them) |
+| Very large trees | Tested at 3,000+ people; each full tree load reads every person and profile (~2 reads per person) |
 | No printable chart export | ✅ | SVG pedigree export from tree view; Letter-sized, privacy-aware |
 | Step-relationships not stored | Recomputed each render; cannot edit or override |
 
@@ -300,7 +308,9 @@ Ordered by product impact and dependency. Each item is sized for one focused com
 
 ---
 
-### Milestone 10: Source citations
+### Milestone 10: Source citations ⚠️ PARTIAL
+
+**Implementation note (Nov 2026):** Sources (`trees/{treeId}/sources`) and citations on people, facts, and families are imported from GEDCOM, shown on the person page (with Ancestry record links), and exported. Manual add/edit UI is still to do.
 
 **User value:** Serious genealogists can attach evidence to facts, building trust in the tree.
 
@@ -310,6 +320,14 @@ Ordered by product impact and dependency. Each item is sized for one focused com
 - Included in GEDCOM export (`SOUR` records)
 
 **Implementation intent:** New `sources` subcollection under person; lightweight form; extend `gedcom.ts` export.
+
+---
+
+### Milestone 11: Ancestry-scale import and Ancestry-like views ✅ DONE
+
+**Implementation note (Nov 2026):** `src/lib/gedcom/` (lexer, dates, parser, living inference, import plan, export, synthetic generator), batched commit with progress, person genealogy docs, tree-level sources, pedigree/descendant/family views, people search with surname/place indexes, Ancestry-style person page, Tree Checker, improved relationship calculator, 100-year living rule. CLI: `gedcom:inspect`, `gedcom:synthetic`, `emulator:seed`.
+
+**Follow-ups:** manual source/citation editing; editing imported facts in the UI (today only birth/death/bio are editable; other facts are read-only); downloading or uploading media referenced by GEDCOM links; resumable imports; server-side redaction of living-person names on public trees.
 
 ---
 

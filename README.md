@@ -12,8 +12,12 @@ Verified from the current codebase:
 - Person CRUD with biographical fields, living flag, duplicate warnings
 - Relationships (parent/child/spouse) with validation helpers; relationship calculator (BFS path / cousin degree)
 - Person detail: overview, photos, documents, timeline events
-- GEDCOM 5.5.1 export/import (import preview before merge) and full ZIP backup (GEDCOM + media)
-- Sharing: invite by email (viewer/editor), pending invites; public tree route `/tree/[treeId]/public` with living-person redaction for guests
+- GEDCOM 5.5.1 import sized for Ancestry exports (facts, qualified dates, alternate names, step/adoptive links, notes, sources and citations, media links, vendor tags) with preview and progress; full-fidelity GEDCOM export and ZIP backup
+- Pedigree, descendant, family-group, and connected views that stay fast at 3,000+ people; people search (name, Soundex, dates, places) with surname and place indexes
+- Ancestry-style person page: facts and events timeline, family panel, notes, sources, media
+- Tree Checker data-quality rules and a relationship calculator with common ancestors
+- Sharing: invite by email (viewer/editor), pending invites; public tree route `/tree/[treeId]/public`
+- Living-person privacy: no death record and born under 100 years ago means only the owner and editors see details
 - Activity feed, user settings (profile, password, theme), dark mode (system/light/dark)
 - Route protection via `src/proxy.ts` + non-secret session cookie (`POST /api/session`); Firestore/Storage rules are the data authority
 
@@ -46,8 +50,12 @@ src/
   components/        # auth, person, tree, settings, ui, providers
   lib/
     firebase/        # config, auth, firestore, storage, members, activity, …
-    hooks/ stores/ types/ utils/ auth/ tree/
+    gedcom/          # GEDCOM 5.5.1 lexer, dates, parser, import plan, export, synthetic generator
+    tree/            # family index, chart layouts, search, Tree Checker, GEDCOM commit
+    person/          # person-page life events and sources
+    hooks/ stores/ types/ utils/ auth/
   proxy.ts           # Next.js proxy/middleware-style route gates
+scripts/             # gedcom:inspect, gedcom:synthetic, emulator:seed (run with tsx)
 firestore.rules
 storage.rules
 firebase.json
@@ -97,7 +105,7 @@ Put values in `.env.local` only. `config.ts` initializes Firebase when `apiKey` 
 
 1. Create a Web app and copy config into `.env.local`.
 2. Enable Auth: Email/Password, Google, Email link as needed; configure authorized domains.
-3. Deploy `firestore.rules`, `firestore.indexes.json`, and `storage.rules` (`firebase.json` / `.firebaserc`).
+3. Deploy `firestore.rules`, `firestore.indexes.json`, and `storage.rules` (`firebase.json` / `.firebaserc`): `firebase deploy --only firestore:rules,firestore:indexes,storage`. Large-tree loading and GEDCOM import depend on the current rules and the `restricted.treeId` collection-group index.
 4. Storage paths include profile photos and per-person tree media; rules enforce ownership/membership and file constraints.
 
 ### Run locally
@@ -107,6 +115,50 @@ npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000).
+
+### Run locally against the Firebase emulators (no credentials needed)
+
+Requires Java 11+ for the Firestore emulator.
+
+```bash
+# Terminal 1: Auth + Firestore emulators with this repo's security rules
+npx firebase-tools emulators:start --only auth,firestore --project demo-opentree
+
+# Terminal 2: seed a 3,050-person synthetic tree (or pass your own .ged file)
+npm run emulator:seed
+npm run emulator:seed -- "Brown Family Tree.ged"
+
+# Terminal 3: the app, pointed at the emulators
+NEXT_PUBLIC_FIREBASE_API_KEY=demo-api-key \
+NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=demo-opentree.firebaseapp.com \
+NEXT_PUBLIC_FIREBASE_PROJECT_ID=demo-opentree \
+NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=demo-opentree.appspot.com \
+NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=0 \
+NEXT_PUBLIC_FIREBASE_APP_ID=demo-app \
+NEXT_PUBLIC_FIREBASE_USE_EMULATORS=true \
+npm run dev
+```
+
+Sign in as `owner@example.com` / `password123` (or `viewer@example.com` to see what a viewer sees). Emulator data is in memory and is lost when the emulators stop.
+
+## Importing a GEDCOM (e.g. an Ancestry export)
+
+1. **Export from Ancestry:** Trees → your tree → Tree Settings → *Export tree* → download the `.ged` file. Media files are not included in Ancestry's GEDCOM; OpenTree keeps their links and titles.
+2. **Optional dry run on your computer** (nothing is uploaded):
+
+   ```bash
+   npm run gedcom:inspect -- "Brown Family Tree.ged"
+   ```
+
+   It prints people, families, facts, sources, citations, notes, media links, how many people will be treated as living, date-qualifier counts, vendor tags such as `_APID`, warnings, and the number of Firestore writes.
+3. **Import in the app:** Dashboard → *New Tree* (an empty tree is best) → open the tree → *Import GEDCOM* (or the gear icon → *Import / Export* → *Choose GEDCOM File*). Review the preview, then click *Import N people*. Keep the tab open; a 3,000-person file takes well under a minute and shows progress. Imports add to a tree; they never replace or delete existing people.
+4. After import the tree opens on the person with the deepest ancestry. Use the header search to jump to anyone, and *Tree checker* to review possible data problems.
+
+What is imported: individuals; all names (alternate, married, AKA); sex; every fact and event with its original date text (`ABT`, `BEF`, `AFT`, `BET … AND`, `FROM … TO`, free-text phrases) and place; families with multiple spouses, marriage/divorce facts, and step/adoptive/foster links (`PEDI`, Ancestry `_FREL`/`_MREL`); notes (inline and `NOTE` records); sources, repositories, and citations (page, text, quality, Ancestry `_APID` record links); media references (`OBJE`, `_PHOTO`); Ancestry tags (`_MTTAG`). Other vendor tags are preserved and written back on export.
+
+Living people: anyone with no death, burial, cremation, or probate record who was born less than 100 years ago (or whose birth cannot be shown to be older than that) is treated as living. Only the tree owner and editors see their details; viewers and public visitors see "Living *Surname*".
+
+Export: gear icon → *Import / Export* → *Export to GEDCOM* writes GEDCOM 5.5.1 with all of the above; *Export as ZIP* adds uploaded photos and documents.
 
 ## Scripts
 
@@ -118,10 +170,13 @@ Open [http://localhost:3000](http://localhost:3000).
 | `npm run lint` | ESLint |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm test` | Vitest |
+| `npm run gedcom:inspect -- file.ged` | Dry-run a GEDCOM import locally and print a report |
+| `npm run gedcom:synthetic -- --people 3050 --out file.ged` | Generate a synthetic Ancestry-style GEDCOM |
+| `npm run emulator:seed [-- file.ged]` | Import a GEDCOM into the local Firebase emulators |
 
 ## Testing and CI
 
-- Vitest covers auth routes/session helpers, GEDCOM import, pedigree export, person privacy, duplicate detection, invite email helpers, and more under `src/**/*.test.ts`.
+- Vitest covers auth routes/session helpers, the GEDCOM parser/dates/import plan/export (including a 3,050-person synthetic Ancestry-style tree and a full round trip), chart layouts, search, the Tree Checker, the relationship calculator, person privacy, duplicate detection, invite email helpers, and more under `src/**/*.test.ts`.
 - CI: lint, typecheck, test, build on `dev`/`main` and PRs (Node 24), with Firebase `NEXT_PUBLIC_*` from Actions secrets.
 
 ## Deployment
