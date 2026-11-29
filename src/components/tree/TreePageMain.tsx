@@ -1,12 +1,13 @@
 'use client';
 
-import type { Person } from '@/lib/types';
-
 import type { UiCtx } from '@/lib/types/uiCtx';
 
 import { FamilyTree } from '@/components/tree/FamilyTree';
-import { PersonCard } from '@/components/person/PersonCard';
 import { Button } from '@/components/ui/Button';
+import { TreeChartsView } from '@/components/tree/charts/TreeChartsView';
+import { PeopleSearchView } from '@/components/tree/views/PeopleSearchView';
+import { IndexesView } from '@/components/tree/views/IndexesView';
+import { TreeCheckerView } from '@/components/tree/views/TreeCheckerView';
 import { ActivityFeed } from '@/components/tree/ActivityFeed';
 
 export function TreePageMain({ ctx }: { ctx: UiCtx }) {
@@ -16,6 +17,14 @@ export function TreePageMain({ ctx }: { ctx: UiCtx }) {
     addModalOpen,
     addRel,
     calcOpen,
+    canViewFullPerson,
+    chartRoot,
+    connectedPersons,
+    familyIndex,
+    handleIndexSearch,
+    handleShowInTree,
+    searchCriteria,
+    setSearchCriteria,
     create,
     deletePerson,
     displayPersons,
@@ -117,31 +126,63 @@ export function TreePageMain({ ctx }: { ctx: UiCtx }) {
               </Button>
             </div>
           </div>
-        ) : viewMode === 'tree' ? (
-          <FamilyTree
-            persons={displayPersons}
-            relationships={relationships}
-            selectedPersonId={selectedPersonId}
-            onSelectPerson={setSelectedPersonId}
-            treeId={treeId}
-            rootPersonId={effectiveRoot}
-            onChangeRoot={handleChangeRoot}
-            getLifespanLabel={getLifespanLabel}
-          />
         ) : (
-          <div className="h-full overflow-y-auto p-4">
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {displayPersons.map((person: Person) => (
-                <PersonCard
-                  key={person.id}
-                  person={person}
+          <div className="flex h-full flex-col">
+            <ViewTabs viewMode={viewMode} setViewMode={setViewMode} personCount={persons.length} />
+            <div className="min-h-0 flex-1">
+              {(viewMode === 'pedigree' || viewMode === 'descendants' || viewMode === 'family') && chartRoot ? (
+                <TreeChartsView
+                  kind={viewMode}
+                  index={familyIndex}
+                  rootId={chartRoot}
                   treeId={treeId}
-                  isSelected={selectedPersonId === person.id}
-                  onClick={() => setSelectedPersonId(person.id)}
-                  onAddRelationship={() => handleOpenRelModal(persons.find((p: Person) => p.id === person.id) ?? person)}
-                  lifespan={getLifespanLabel(person)}
+                  selectedPersonId={selectedPersonId}
+                  onSelectPerson={setSelectedPersonId}
+                  onChangeRoot={handleChangeRoot}
+                  getLifespanLabel={getLifespanLabel}
+                  canViewFull={canViewFullPerson}
                 />
-              ))}
+              ) : viewMode === 'connected' ? (
+                <div className="flex h-full flex-col">
+                  {connectedPersons.length < displayPersons.length && (
+                    <p className="border-b border-gray-200 px-4 py-2 text-xs text-gray-500 dark:border-gray-700 dark:text-gray-400">
+                      Showing the {connectedPersons.length} people closest to the home person out of {displayPersons.length.toLocaleString()}. Re-center on anyone to explore further.
+                    </p>
+                  )}
+                  <div className="min-h-0 flex-1">
+                    <FamilyTree
+                      persons={connectedPersons}
+                      relationships={relationships}
+                      selectedPersonId={selectedPersonId}
+                      onSelectPerson={setSelectedPersonId}
+                      treeId={treeId}
+                      rootPersonId={chartRoot}
+                      onChangeRoot={handleChangeRoot}
+                      getLifespanLabel={getLifespanLabel}
+                    />
+                  </div>
+                </div>
+              ) : viewMode === 'people' ? (
+                <PeopleSearchView
+                  persons={displayPersons}
+                  treeId={treeId}
+                  criteria={searchCriteria}
+                  onCriteriaChange={setSearchCriteria}
+                  getLifespanLabel={getLifespanLabel}
+                  onShowInTree={handleShowInTree}
+                  onAddRelationship={(person: UiCtx) =>
+                    handleOpenRelModal(persons.find((p: UiCtx) => p.id === person.id) ?? person)
+                  }
+                />
+              ) : viewMode === 'indexes' ? (
+                <IndexesView
+                  persons={displayPersons}
+                  onSurname={(surname) => handleIndexSearch({ surname })}
+                  onPlace={(place) => handleIndexSearch({ place })}
+                />
+              ) : viewMode === 'checker' ? (
+                <TreeCheckerView persons={displayPersons} relationships={relationships} treeId={treeId} />
+              ) : null}
             </div>
           </div>
         )}
@@ -171,5 +212,51 @@ export function TreePageMain({ ctx }: { ctx: UiCtx }) {
       </div>
 
     </>
+  );
+}
+
+const VIEW_TABS: { value: string; label: string; group: 'chart' | 'data' }[] = [
+  { value: 'pedigree', label: 'Pedigree', group: 'chart' },
+  { value: 'descendants', label: 'Descendants', group: 'chart' },
+  { value: 'family', label: 'Family', group: 'chart' },
+  { value: 'connected', label: 'Connected', group: 'chart' },
+  { value: 'people', label: 'People', group: 'data' },
+  { value: 'indexes', label: 'Surnames & places', group: 'data' },
+  { value: 'checker', label: 'Tree checker', group: 'data' },
+];
+
+function ViewTabs({
+  viewMode,
+  setViewMode,
+  personCount,
+}: {
+  viewMode: string;
+  setViewMode: (mode: string) => void;
+  personCount: number;
+}) {
+  return (
+    <div className="flex items-center gap-1 overflow-x-auto border-b border-gray-200 px-2 dark:border-gray-700" role="tablist" aria-label="Tree views">
+      {VIEW_TABS.map((tab, i) => (
+        <span key={tab.value} className="flex items-center">
+          {i > 0 && VIEW_TABS[i - 1].group !== tab.group && (
+            <span className="mx-2 h-5 w-px bg-gray-200 dark:bg-gray-700" aria-hidden="true" />
+          )}
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewMode === tab.value}
+            onClick={() => setViewMode(tab.value)}
+            className={`whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium transition-colors ${
+              viewMode === tab.value
+                ? 'border-emerald-500 text-emerald-600 dark:text-emerald-400'
+                : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'
+            }`}
+          >
+            {tab.label}
+          </button>
+        </span>
+      ))}
+      <span className="ml-auto whitespace-nowrap px-3 text-xs text-gray-400">{personCount.toLocaleString()} people</span>
+    </div>
   );
 }

@@ -97,31 +97,7 @@ export function TreePageHeader({ ctx }: { ctx: UiCtx }) {
             />
           </div>
 
-          {/* View toggle */}
-          <div className="flex rounded-lg border border-gray-200 p-1 dark:border-gray-700">
-            <button
-              onClick={() => setViewMode('tree')}
-              className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
-                viewMode === 'tree'
-                  ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
-                  : 'text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-200'
-              }`}
-            >
-              Tree
-            </button>
-            <button
-              onClick={() => setViewMode('list')}
-              className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
-                viewMode === 'list'
-                  ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
-                  : 'text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-200'
-              }`}
-            >
-              List
-            </button>
-          </div>
-
-          {viewMode === 'tree' && (
+          {viewMode === 'connected' && (
             <Button
               variant="outline"
               size="sm"

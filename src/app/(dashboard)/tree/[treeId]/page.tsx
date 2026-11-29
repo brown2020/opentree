@@ -19,8 +19,20 @@ import { useTreePrivacy } from '@/lib/hooks/useTreePrivacy';
 import { downloadPedigreeChart } from '@/lib/utils/pedigreeChartExport';
 import type { Person, RelationshipType } from '@/lib/types';
 import type { PersonSchemaFormData } from '@/lib/utils/validation';
+import { buildFamilyIndex, neighborhood } from '@/lib/tree/familyIndex';
+import type { PeopleSearchCriteria } from '@/lib/tree/search';
 
-type ViewMode = 'tree' | 'list';
+export type ViewMode =
+  | 'pedigree'
+  | 'descendants'
+  | 'family'
+  | 'connected'
+  | 'people'
+  | 'indexes'
+  | 'checker';
+
+/** Above this size the all-in-one connected view is limited to the root's neighborhood. */
+const LARGE_TREE = 300;
 
 export default function TreePage() {
   const params = useParams()!;
@@ -28,10 +40,11 @@ export default function TreePage() {
   const { user } = useAuth();
 
   const { tree, loading: treeLoading, error: treeError, refetch: refetchTree } = useTreeDetails(treeId);
-  const { loading: personsLoading, create, remove, refetch: refetchPersons } = usePersons(treeId);
+  const { loading: personsLoading, error: personsError, create, remove, refetch: refetchPersons } = usePersons(treeId);
   const {
     relationships,
     loading: relsLoading,
+    error: relsError,
     add: addRel,
     refetch: refetchRels,
   } = useRelationships(treeId);
@@ -45,7 +58,8 @@ export default function TreePage() {
   } = useMembers(treeId);
   const { persons, selectedPersonId, setSelectedPersonId } = useTreeStore();
 
-  const [viewMode, setViewMode] = useState<ViewMode>('tree');
+  const [chosenView, setViewMode] = useState<ViewMode | null>(null);
+  const [searchCriteria, setSearchCriteria] = useState<PeopleSearchCriteria>({});
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [deletePerson, setDeletePerson] = useState<Person | null>(null);
   const [isAdding, setIsAdding] = useState(false);
@@ -60,25 +74,39 @@ export default function TreePage() {
   const [importError, setImportError] = useState<string | null>(null);
 
   const isOwner = tree?.userId === user?.uid;
+  const canEdit =
+    isOwner || members.some((m) => m.userId === user?.uid && m.accessLevel === 'editor');
   const effectiveRoot = rootPersonId || tree?.rootPersonId || null;
-  const { getDisplayPersons, getLifespanLabel } = useTreePrivacy(tree, members);
+  const { getDisplayPersons, getLifespanLabel, canViewFullPerson } = useTreePrivacy(tree, members);
   const displayPersons = useMemo(
     () => getDisplayPersons(persons),
     [persons, getDisplayPersons]
   );
+  const viewMode: ViewMode = chosenView ?? (persons.length > LARGE_TREE ? 'pedigree' : 'connected');
+  const familyIndex = useMemo(
+    () => buildFamilyIndex(displayPersons, relationships),
+    [displayPersons, relationships]
+  );
+  const chartRoot =
+    effectiveRoot && familyIndex.byId.has(effectiveRoot) ? effectiveRoot : displayPersons[0]?.id ?? null;
+  const connectedPersons = useMemo(() => {
+    if (displayPersons.length <= LARGE_TREE || !chartRoot) return displayPersons;
+    const keep = neighborhood(familyIndex, chartRoot, LARGE_TREE);
+    return displayPersons.filter((p) => keep.has(p.id));
+  }, [displayPersons, familyIndex, chartRoot]);
 
   const handleExportChart = useCallback(() => {
-    const root = effectiveRoot || displayPersons[0]?.id;
+    const root = chartRoot;
     if (!root || !tree || displayPersons.length === 0) return;
 
     downloadPedigreeChart({
-      persons: displayPersons,
+      persons: connectedPersons,
       relationships,
       rootPersonId: root,
       treeName: tree.name,
       getLifespanLabel,
     });
-  }, [effectiveRoot, displayPersons, tree, relationships, getLifespanLabel]);
+  }, [chartRoot, displayPersons, connectedPersons, tree, relationships, getLifespanLabel]);
 
   const handleAddPerson = async (data: PersonSchemaFormData) => {
     setIsAdding(true);
@@ -125,25 +153,37 @@ export default function TreePage() {
     setRelModalOpen(true);
   };
 
+  // The chart re-centers locally for everyone; owners and editors also save it as the tree's home person.
   const handleChangeRoot = useCallback(
     async (personId: string) => {
       setRootPersonId(personId);
-      if (treeId) {
+      setSelectedPersonId(null);
+      if (treeId && canEdit) {
         try {
           await updateTree(treeId, { rootPersonId: personId });
-          refetchTree();
         } catch {
-          // Revert local state on failure
-          setRootPersonId(null);
+          // Saving the home person is best effort; the local view already moved.
         }
       }
     },
-    [treeId, refetchTree]
+    [treeId, canEdit, setSelectedPersonId]
   );
 
   const handleSearchSelect = (personId: string) => {
     setSelectedPersonId(personId);
     setRootPersonId(personId);
+    if (['people', 'indexes', 'checker'].includes(viewMode)) setViewMode('pedigree');
+  };
+
+  const handleShowInTree = (personId: string) => {
+    setSelectedPersonId(null);
+    setRootPersonId(personId);
+    setViewMode('pedigree');
+  };
+
+  const handleIndexSearch = (criteria: PeopleSearchCriteria) => {
+    setSearchCriteria(criteria);
+    setViewMode('people');
   };
 
   const handleCommitGedcomImport = async (
@@ -186,6 +226,23 @@ export default function TreePage() {
     );
   }
 
+  const loadError = persons.length === 0 ? personsError || relsError : null;
+  if (tree && loadError) {
+    return (
+      <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-center">
+        <p className="text-gray-700 dark:text-gray-300">This tree could not be loaded.</p>
+        <p className="max-w-md text-sm text-gray-500 dark:text-gray-400">{loadError}</p>
+        <button
+          type="button"
+          onClick={() => { void refetchPersons(); void refetchRels(); }}
+          className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700"
+        >
+          Try again
+        </button>
+      </div>
+    );
+  }
+
   if (!tree) {
     return (
       <div className="flex min-h-[50vh] flex-col items-center justify-center">
@@ -202,6 +259,14 @@ export default function TreePage() {
     addModalOpen,
     addRel,
     calcOpen,
+    canViewFullPerson,
+    chartRoot,
+    connectedPersons,
+    familyIndex,
+    handleIndexSearch,
+    handleShowInTree,
+    searchCriteria,
+    setSearchCriteria,
     create,
     deletePerson,
     displayPersons,
