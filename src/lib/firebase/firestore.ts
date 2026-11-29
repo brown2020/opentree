@@ -23,6 +23,7 @@ import {
   type QueryDocumentSnapshot,
 } from 'firebase/firestore';
 import { db } from './config';
+import { BATCH_CONCURRENCY, packIntoBatches, RULES_SAFE_BATCH, runWithConcurrency } from './batching';
 import {
   RESTRICTED_PROFILE_ID,
   personDataHasSensitiveFields,
@@ -38,8 +39,8 @@ import { deleteAllTreeSources, GENEALOGY_DOC_ID } from './genealogy';
 import type { Tree, Person } from '@/lib/types';
 import type { TreeSchemaFormData, PersonSchemaFormData } from '@/lib/utils/validation';
 
-// Firestore batches are limited to 500 operations
-const BATCH_LIMIT = 500;
+// Batches stay small: security rules read the tree for each write (see batching.ts).
+const BATCH_LIMIT = RULES_SAFE_BATCH;
 
 const READ_PAGE = 500;
 
@@ -63,17 +64,17 @@ export async function getAllDocs(base: Query): Promise<QueryDocumentSnapshot[]> 
 }
 
 /**
- * Delete an array of document references in chunked batches of 500.
+ * Delete document references in rules-safe batches, several in flight at once.
  */
 export async function batchDeleteDocs(
   refs: DocumentReference[]
 ): Promise<void> {
-  for (let i = 0; i < refs.length; i += BATCH_LIMIT) {
-    const chunk = refs.slice(i, i + BATCH_LIMIT);
+  const chunks = packIntoBatches(refs.map((ref) => [ref]), BATCH_LIMIT);
+  await runWithConcurrency(chunks, BATCH_CONCURRENCY, async (chunk) => {
     const batch = writeBatch(db);
     chunk.forEach((ref) => batch.delete(ref));
     await batch.commit();
-  }
+  });
 }
 
 // Tree operations
@@ -237,8 +238,10 @@ async function migrateLegacySensitiveFields(
   if (legacy.length === 0) return;
 
   try {
-    for (let i = 0; i < legacy.length; i += 200) {
-      const chunk = legacy.slice(i, i + 200);
+    // Two writes per person.
+    const perBatch = Math.floor(BATCH_LIMIT / 2);
+    for (let i = 0; i < legacy.length; i += perBatch) {
+      const chunk = legacy.slice(i, i + perBatch);
       const existingProfiles = await Promise.all(
         chunk.map((personDoc) => readRestrictedProfile(treeId, personDoc.id))
       );
