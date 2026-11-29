@@ -16,6 +16,8 @@ export interface GedcomCitation {
   notes?: string[];
   /** Ancestry record pointer (_APID), e.g. "1,7602::123456789". */
   apid?: string;
+  /** Web address from DATA.WWW / WWW (e.g. a newspapers.com clipping). */
+  url?: string;
   media?: GedcomMediaRef[];
   extra?: PreservedTag[];
 }
@@ -26,6 +28,16 @@ export interface GedcomMediaRef {
   form?: string;
   title?: string;
   primary?: boolean;
+  /** "image", "story", "link", "document"… from FILE.FORM.TYPE / _MTYPE. */
+  type?: string;
+  date?: string;
+  place?: string;
+  /** Description or source URL (Ancestry _DSCR). */
+  description?: string;
+  /** Plain text of an Ancestry story (_META), HTML removed. */
+  text?: string;
+  /** Ancestry media id (_OID); Ancestry exports no file paths or URLs for media. */
+  ancestryId?: string;
 }
 
 export interface GedcomName {
@@ -117,9 +129,14 @@ export interface GedcomSource {
 
 export interface GedcomMediaObject {
   xref: string;
-  files: { file: string; form?: string; title?: string }[];
+  files: { file: string; form?: string; title?: string; type?: string }[];
   title?: string;
   notes: string[];
+  date?: string;
+  place?: string;
+  description?: string;
+  text?: string;
+  ancestryId?: string;
 }
 
 export interface GedcomHeader {
@@ -155,6 +172,8 @@ export interface GedcomDocument {
   stats: GedcomStats;
   /** Underscore (vendor) tags seen anywhere in the file, with counts. */
   customTags: Record<string, number>;
+  /** Tags OpenTree neither modeled nor preserved, by path (e.g. "OBJE._CLON"), with counts. */
+  droppedTags: Record<string, number>;
   /** Level-0 record types that were skipped (e.g. SUBM, _MTTAG). */
   skippedRecords: Record<string, number>;
 }

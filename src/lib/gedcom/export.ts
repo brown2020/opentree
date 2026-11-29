@@ -200,16 +200,28 @@ export function exportToGedcom(
       if (c.quality) out(level + 1, 'QUAY', c.quality);
       writeNotes(c.notes, level + 1);
       if (c.apid) out(level + 1, '_APID', c.apid);
+      if (c.url && !c.date && !c.text) {
+        out(level + 1, 'DATA');
+        out(level + 2, 'WWW', c.url);
+      } else if (c.url) {
+        out(level + 1, 'WWW', c.url);
+      }
       writePreserved(c.extra, level + 1);
     }
   };
   const writeMedia = (media: PersonMediaLink[] | undefined, level: number) => {
     for (const m of media ?? []) {
-      if (!m.file) continue;
+      if (!m.file && !m.title && !m.text && !m.description && !m.ancestryId) continue;
       out(level, 'OBJE');
-      out(level + 1, 'FILE', m.file);
-      out(level + 2, 'FORM', m.form || guessForm(m.file));
+      out(level + 1, 'FILE', m.file ?? '');
+      out(level + 2, 'FORM', m.form || (m.file ? guessForm(m.file) : m.type === 'story' ? 'txt' : 'jpg'));
+      if (m.type) out(level + 3, 'TYPE', m.type);
       if (m.title) out(level + 2, 'TITL', m.title);
+      if (m.date) out(level + 1, 'DATE', m.date);
+      if (m.place) out(level + 1, 'PLAC', m.place);
+      if (m.description) out(level + 1, '_DSCR', m.description);
+      if (m.text) out(level + 1, 'NOTE', m.text);
+      if (m.ancestryId) out(level + 1, '_OID', m.ancestryId);
       if (m.primary) out(level + 1, '_PRIM', 'Y');
     }
   };
@@ -284,6 +296,7 @@ export function exportToGedcom(
     if (primary?.prefix) out(2, 'NPFX', primary.prefix);
     if (primary?.suffix) out(2, 'NSFX', primary.suffix);
     if (primary?.nickname) out(2, 'NICK', primary.nickname);
+    writeCitations(primary?.citations, 2);
     if (person.maidenName) {
       out(1, 'NAME', `${given} /${person.maidenName}/`);
       out(2, 'TYPE', 'birth');
@@ -294,6 +307,7 @@ export function exportToGedcom(
       if (alt.surname) out(2, 'SURN', alt.surname);
       if (alt.nickname) out(2, 'NICK', alt.nickname);
       if (alt.type) out(2, 'TYPE', alt.type);
+      writeCitations(alt.citations, 2);
     }
     out(1, 'SEX', sexCode(person.gender));
 
@@ -314,7 +328,8 @@ export function exportToGedcom(
     applyVital('BIRT', dateValue(person.birthDateText, person.birthDate), person.birthPlace);
     applyVital('DEAT', dateValue(person.deathDateText, person.deathDate), person.deathPlace);
     for (const f of facts) writeFact(f, 1);
-    if (!person.isLiving && !facts.some((f) => f.tag === 'DEAT')) out(1, 'DEAT', 'Y');
+    // Imported people keep exactly the death facts they came with; "deceased" may only be inferred.
+    if (!g && !person.isLiving && !facts.some((f) => f.tag === 'DEAT')) out(1, 'DEAT', 'Y');
 
     const notes = [...(g?.notes ?? [])];
     if (person.bio && !notes.some((n) => n.startsWith(person.bio!.slice(0, 200)))) notes.unshift(person.bio);

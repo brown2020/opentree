@@ -14,6 +14,8 @@ export interface GedcomNode {
   value: string;
   children: GedcomNode[];
   line: number;
+  /** Set once the parser reads or preserves this node; unused nodes are reported as dropped. */
+  used?: boolean;
 }
 
 export interface LexResult {
@@ -22,7 +24,8 @@ export interface LexResult {
   lineCount: number;
 }
 
-const LINE_RE = /^\s*(\d{1,2})\s+(?:(@[^@\s][^@]*@)\s+)?([A-Za-z0-9_]+)(?:[ \t](.*))?$/;
+// `[\s\S]*` rather than `.*`: Ancestry note text can contain U+2028/U+2029, which `.` does not match.
+const LINE_RE = /^[ \t]*(\d{1,2})[ \t]+(?:(@[^@\s][^@]*@)[ \t]+)?([A-Za-z0-9_]+)(?:[ \t]([\s\S]*))?$/;
 
 const MAX_WARNINGS = 200;
 
@@ -106,11 +109,15 @@ export function lexGedcom(content: string): LexResult {
 }
 
 export function child(node: GedcomNode, tag: string): GedcomNode | undefined {
-  return node.children.find((c) => c.tag === tag);
+  const found = node.children.find((c) => c.tag === tag);
+  if (found) found.used = true;
+  return found;
 }
 
 export function children(node: GedcomNode, tag: string): GedcomNode[] {
-  return node.children.filter((c) => c.tag === tag);
+  const found = node.children.filter((c) => c.tag === tag);
+  for (const c of found) c.used = true;
+  return found;
 }
 
 export function childValue(node: GedcomNode, tag: string): string {

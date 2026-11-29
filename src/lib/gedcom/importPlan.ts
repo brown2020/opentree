@@ -119,6 +119,7 @@ function mapCitation(c: GedcomCitation): PersonCitation {
   if (c.date) out.date = c.date;
   if (c.quality) out.quality = c.quality;
   if (c.apid) out.apid = c.apid;
+  if (c.url) out.url = c.url;
   if (c.notes?.length) out.notes = c.notes;
   if (c.extra?.length) out.extra = c.extra;
   return out;
@@ -131,6 +132,12 @@ function mapMedia(m: GedcomMediaRef): PersonMediaLink {
   if (m.form) out.form = m.form;
   if (m.primary) out.primary = true;
   if (m.xref) out.gedcomId = m.xref;
+  if (m.type) out.type = m.type;
+  if (m.date) out.date = m.date;
+  if (m.place) out.place = m.place;
+  if (m.description) out.description = m.description;
+  if (m.text) out.text = m.text;
+  if (m.ancestryId) out.ancestryId = m.ancestryId;
   return out;
 }
 
@@ -140,6 +147,7 @@ function mapName(n: GedcomName): PersonName {
   if (n.suffix) out.suffix = n.suffix;
   if (n.nickname) out.nickname = n.nickname;
   if (n.type) out.type = n.type;
+  if (n.citations?.length) out.citations = n.citations.map(mapCitation);
   return out;
 }
 
@@ -199,6 +207,11 @@ function fitGenealogy(g: PersonGenealogy, warnings: string[], key: string): Pers
   if (jsonSize(slim) <= LIMITS.genealogyBytes) {
     warnings.push(`@${key}@ is very large; vendor-specific tags were dropped to fit.`);
     return slim;
+  }
+  const noStories = { ...slim, media: slim.media.map((m) => ({ ...m, text: m.text?.slice(0, 2000) })) };
+  if (jsonSize(noStories) <= LIMITS.genealogyBytes) {
+    warnings.push(`@${key}@ is very large; vendor tags were dropped and long stories shortened to fit.`);
+    return noStories;
   }
   const slimmer = { ...slim, media: [], facts: slim.facts.map((f) => ({ ...f, media: undefined })) };
   warnings.push(`@${key}@ is very large; vendor tags and media links were dropped to fit.`);

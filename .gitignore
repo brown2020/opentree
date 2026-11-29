@@ -44,3 +44,8 @@ next-env.d.ts
 firestore-debug.log
 firebase-debug.log
 ui-debug.log
+
+# Real family-tree exports contain living people; never commit them
+*.ged
+*.GED
+*.gedcom

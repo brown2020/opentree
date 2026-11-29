@@ -4,6 +4,8 @@ export const INDIVIDUAL_FACT_TAGS = new Set([
   'CHRA', 'CONF', 'FCOM', 'ORDN', 'NATU', 'EMIG', 'IMMI', 'CENS', 'PROB', 'WILL',
   'GRAD', 'RETI', 'EVEN', 'CAST', 'DSCR', 'EDUC', 'IDNO', 'NATI', 'NCHI', 'NMR',
   'OCCU', 'PROP', 'RELI', 'RESI', 'SSN', 'TITL', 'FACT',
+  // Ancestry writes a person-level MARR/DIV when the spouse is not in the tree
+  'MARR', 'DIV', 'ENGA',
   // Ancestry and other vendor facts
   '_MILT', '_DCAUSE', '_EMPLOY', '_FUN', '_DEG', '_ELEC', '_MDCL', '_HEIG',
   '_WEIG', '_EXCM', '_DNA', '_ORIG', '_DEST', '_MILTID', '_MISN', '_NAMS',

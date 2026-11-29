@@ -238,6 +238,7 @@ export function collectSources(genealogy: PersonGenealogy | null, events: LifeEv
     groups.set(key, group);
   };
   for (const c of genealogy?.citations ?? []) addCitation(c, 'Person');
+  for (const n of genealogy?.names ?? []) for (const c of n.citations ?? []) addCitation(c, 'Name');
   for (const e of events) for (const c of e.citations) addCitation(c, e.label);
   return [...groups.values()].sort((a, b) => a.title.localeCompare(b.title));
 }

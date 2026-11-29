@@ -1,10 +1,11 @@
 'use client';
 
-import type { PersonGenealogy } from '@/lib/types/genealogy';
+import type { PersonGenealogy, PersonMediaLink } from '@/lib/types/genealogy';
 import { ancestryRecordUrl, type SourceGroup } from '@/lib/person/lifeEvents';
+import { displayGedcomDateString } from '@/lib/gedcom/date';
 
 function isWebUrl(value: string | undefined): value is string {
-  return !!value && /^https?:\/\//i.test(value);
+  return !!value && /^https?:\/\//i.test(value.trim());
 }
 
 /** Notes recorded for the person (imported NOTEs and the biography). */
@@ -62,6 +63,14 @@ export function PersonSources({ groups }: { groups: SourceGroup[] }) {
                             </a>
                           </>
                         )}
+                        {isWebUrl(c.url) && (
+                          <>
+                            {' · '}
+                            <a href={c.url} target="_blank" rel="noopener noreferrer" className="text-emerald-600 hover:underline dark:text-emerald-400">
+                              Open link
+                            </a>
+                          </>
+                        )}
                       </span>
                     </li>
                   );
@@ -75,7 +84,59 @@ export function PersonSources({ groups }: { groups: SourceGroup[] }) {
   );
 }
 
-/** Media links kept from the GEDCOM file; the files themselves may live elsewhere. */
+function MediaItem({ m }: { m: PersonMediaLink }) {
+  const label = m.type || m.form || 'file';
+  const name = m.title || m.file?.split(/[\\/]/).pop() || 'Untitled';
+  const when = [displayGedcomDateString(m.date), m.place].filter(Boolean).join(' · ');
+  return (
+    <li className="flex items-start gap-2 text-sm">
+      <span className="mt-0.5 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-gray-600 dark:bg-gray-700 dark:text-gray-300">
+        {label}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-medium text-gray-900 dark:text-gray-100">
+          {isWebUrl(m.file) ? (
+            <a href={m.file} target="_blank" rel="noopener noreferrer" className="hover:text-emerald-600 dark:hover:text-emerald-400">
+              {name}
+            </a>
+          ) : (
+            name
+          )}
+          {m.primary && <span className="ml-2 text-xs font-normal text-emerald-600 dark:text-emerald-400">Primary photo</span>}
+        </span>
+        {when && <span className="block text-xs text-gray-500 dark:text-gray-400">{when}</span>}
+        {m.description &&
+          (isWebUrl(m.description) ? (
+            <a href={m.description.trim()} target="_blank" rel="noopener noreferrer" className="block truncate text-xs text-emerald-600 hover:underline dark:text-emerald-400">
+              {m.description}
+            </a>
+          ) : (
+            <span className="block whitespace-pre-wrap text-xs text-gray-600 dark:text-gray-300">{m.description}</span>
+          ))}
+        {m.file && !isWebUrl(m.file) && (
+          <span className="block truncate text-xs text-gray-500 dark:text-gray-400" title="File not included in the GEDCOM; upload it to attach">
+            {m.file}
+          </span>
+        )}
+        {m.text && (
+          <details className="mt-1">
+            <summary className="cursor-pointer text-xs text-emerald-600 dark:text-emerald-400">
+              Read {m.type === 'story' ? 'story' : 'text'} ({Math.max(1, Math.round(m.text.length / 1000))}k characters)
+            </summary>
+            <p className="mt-1 max-h-96 overflow-y-auto whitespace-pre-wrap rounded bg-gray-50 p-3 text-xs text-gray-700 dark:bg-gray-900/40 dark:text-gray-300">
+              {m.text}
+            </p>
+          </details>
+        )}
+      </span>
+    </li>
+  );
+}
+
+/**
+ * Media kept from the GEDCOM file. Ancestry exports titles, dates, places,
+ * descriptions, and story text, but not the image files themselves.
+ */
 export function PersonMediaLinks({
   genealogy,
   onOpenPhotos,
@@ -84,6 +145,7 @@ export function PersonMediaLinks({
   onOpenPhotos: () => void;
 }) {
   const media = genealogy?.media ?? [];
+  const missingFiles = media.some((m) => m.type === 'image' && !m.file);
   return (
     <section className="rounded-xl border border-gray-200 bg-white p-6 dark:border-gray-700 dark:bg-gray-800" aria-labelledby="media-heading">
       <div className="mb-3 flex items-center justify-between">
@@ -95,28 +157,18 @@ export function PersonMediaLinks({
       {media.length === 0 ? (
         <p className="text-sm italic text-gray-400 dark:text-gray-500">No linked media. Upload photos and documents from the Photos and Documents tabs.</p>
       ) : (
-        <ul className="space-y-2">
-          {media.map((m, i) => (
-            <li key={i} className="flex items-start gap-2 text-sm">
-              <span className="mt-0.5 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-gray-600 dark:bg-gray-700 dark:text-gray-300">
-                {m.form || 'file'}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block font-medium text-gray-900 dark:text-gray-100">
-                  {m.title || m.file?.split(/[\\/]/).pop() || 'Untitled media'}
-                  {m.primary && <span className="ml-2 text-xs font-normal text-emerald-600 dark:text-emerald-400">Primary photo</span>}
-                </span>
-                {isWebUrl(m.file) ? (
-                  <a href={m.file} target="_blank" rel="noopener noreferrer" className="block truncate text-xs text-emerald-600 hover:underline dark:text-emerald-400">
-                    {m.file}
-                  </a>
-                ) : (
-                  m.file && <span className="block truncate text-xs text-gray-500 dark:text-gray-400" title="File not included in the GEDCOM; upload it to attach">{m.file}</span>
-                )}
-              </span>
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul className="space-y-3">
+            {media.map((m, i) => (
+              <MediaItem key={i} m={m} />
+            ))}
+          </ul>
+          {missingFiles && (
+            <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
+              Image files are not part of an Ancestry GEDCOM export. Download them from Ancestry and upload them in the Photos tab.
+            </p>
+          )}
+        </>
       )}
     </section>
   );

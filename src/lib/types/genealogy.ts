@@ -11,6 +11,7 @@ export interface PersonCitation {
   date?: string;
   quality?: string;
   apid?: string;
+  url?: string;
   notes?: string[];
   extra?: PreservedTag[];
 }
@@ -22,6 +23,13 @@ export interface PersonMediaLink {
   form?: string;
   primary?: boolean;
   gedcomId?: string;
+  type?: string;
+  date?: string;
+  place?: string;
+  description?: string;
+  /** Story text (Ancestry stories), HTML removed. */
+  text?: string;
+  ancestryId?: string;
 }
 
 export interface PersonName {
@@ -32,6 +40,7 @@ export interface PersonName {
   suffix?: string;
   nickname?: string;
   type?: string;
+  citations?: PersonCitation[];
 }
 
 /** A dated fact or event. `date` keeps the original GEDCOM date text (e.g. "ABT 1850"). */

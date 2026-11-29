@@ -41,7 +41,45 @@ const MONTHS: Record<string, number> = {
   JUL: 7, AUG: 8, SEP: 9, OCT: 10, NOV: 11, DEC: 12,
   JANUARY: 1, FEBRUARY: 2, MARCH: 3, APRIL: 4, JUNE: 6, JULY: 7,
   AUGUST: 8, SEPT: 9, SEPTEMBER: 9, OCTOBER: 10, NOVEMBER: 11, DECEMBER: 12,
+  // Dutch, German, Scandinavian, and French spellings seen in Ancestry trees
+  JANUARI: 1, FEBRUARI: 2, MAART: 3, MEI: 5, JUNI: 6, JULI: 7, AUGUSTUS: 8, OKTOBER: 10,
+  JANUAR: 1, FEBRUAR: 2, MÄRZ: 3, MAERZ: 3, MARS: 3, MAI: 5, DEZEMBER: 12, DESEMBER: 12,
+  JANVIER: 1, FÉVRIER: 2, FEVRIER: 2, AVRIL: 4, JUIN: 6, JUILLET: 7, AOÛT: 8, AOUT: 8,
+  SEPTEMBRE: 9, OCTOBRE: 10, NOVEMBRE: 11, DÉCEMBRE: 12, DECEMBRE: 12, OKT: 10, DES: 12,
+  MAJ: 5, JANUARII: 1, FEBRUARII: 2, AUGUSTI: 8, FEBR: 2, SEPTEMBRI: 9,
 };
+
+const QUALIFIER_WORD = /^(?:ABT|ABOUT|EST|CAL|CIRCA|CA|C)\.?\s*/;
+
+/** Normalize common hand-typed variants into GEDCOM-like text before parsing. */
+function normalizeDateText(input: string): { text: string; uncertain: boolean } {
+  let text = input
+    .replace(/([A-Z])(\d)/g, '$1 $2')
+    .replace(/(\d)([A-Z])/g, '$1 $2')
+    .replace(/\s*[–—]\s*/g, ' - ')
+    .replace(/B\.\s*C\./g, 'B.C.')
+    .replace(/^ABOUT\s*:\s*/, 'ABT ')
+    .replace(/^(?:C:A|OM)\s+/, 'ABT ')
+    .replace(/(\d{4})-00-00\b/g, '$1')
+    .replace(/(^|\s)-(\d{1,4})\b/g, '$1$2 B.C.')
+    .replace(/\s+A\.?\s?D\.?(?=\s|$)/g, '')
+    .replace(/([A-Z]{3,})\.?-(\d{4})/g, '$1 $2')
+    .trim();
+  let uncertain = false;
+  if (/\?+$/.test(text)) {
+    uncertain = true;
+    text = text.replace(/\s*\?+$/, '').trim();
+  }
+  const numeric = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(text);
+  if (numeric) {
+    let [a, b] = [Number(numeric[1]), Number(numeric[2])];
+    // US month/day unless the first number cannot be a month.
+    if (a > 12 && b <= 12) [a, b] = [b, a];
+    const parts = [b > 0 ? String(b) : '', a > 0 && a <= 12 ? MONTH_ABBR[a - 1] : '', numeric[3]];
+    text = parts.filter(Boolean).join(' ');
+  }
+  return { text, uncertain };
+}
 
 const MONTH_ABBR = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -77,6 +115,15 @@ export function parseGedcomDate(input: string | null | undefined): GedcomDate | 
     return result({ qualifier: 'phrase', phrase: original.replace(/^\(|\)$/g, '') });
   }
 
+  const normalized = normalizeDateText(text);
+  text = normalized.text;
+  if (normalized.uncertain) {
+    const inner = parseGedcomDate(text);
+    if (inner && inner.qualifier === 'exact') return { ...inner, original, qualifier: 'about' };
+    if (inner && inner.qualifier !== 'phrase') return { ...inner, original };
+    return result({ qualifier: 'phrase', phrase: original });
+  }
+
   const interpreted = /^INT\.?\s+(.+?)(?:\s*\((.*)\))?$/.exec(text);
   if (interpreted) {
     const part = parseDatePart(interpreted[1]);
@@ -85,11 +132,21 @@ export function parseGedcomDate(input: string | null | undefined): GedcomDate | 
     }
   }
 
-  const between = /^(?:BET|BETWEEN)\.?\s+(.+?)\s+(?:AND|&|-)\s+(.+)$/.exec(text);
+  const between = /^(?:BET|BETWEEN)\.?\s+(.+?)\s+(?:AND|&|-|TO)\s+(.+)$/.exec(text);
   if (between) {
-    const start = parseDatePart(between[1]);
-    const end = parseDatePart(between[2]);
+    const start = parseDatePart(between[1].replace(QUALIFIER_WORD, ''));
+    const end = parseDatePart(between[2].replace(QUALIFIER_WORD, ''));
     if (start && end) return result({ qualifier: 'between', start, end });
+  }
+
+  // "Abt 522 To Abt 528", "1850 - 1855", "abt 956 - 970": an approximate span.
+  const span = /^(.+?)\s+(?:TO|-)\s+(.+)$/.exec(text);
+  if (span && !text.startsWith('FROM ')) {
+    const start = parseDatePart(span[1].replace(QUALIFIER_WORD, ''));
+    const end = parseDatePart(span[2].replace(QUALIFIER_WORD, ''));
+    const startYear = start ? (start.bc ? -start.year : start.year) : NaN;
+    const endYear = end ? (end.bc ? -end.year : end.year) : NaN;
+    if (start && end && endYear >= startYear) return result({ qualifier: 'between', start, end });
   }
 
   const fromTo = /^FROM\s+(.+?)\s+TO\s+(.+)$/.exec(text);
@@ -151,9 +208,14 @@ function parseDatePart(raw: string): DatePart | null {
   if (tokens.length === 0 || tokens.length > 3) return null;
 
   const yearToken = tokens[tokens.length - 1];
-  const yearMatch = /^(\d{1,4})(?:\/(\d{1,2}))?$/.exec(yearToken);
+  const yearMatch = /^(\d{1,5})(?:[/-](\d{1,4}))?$/.exec(yearToken);
   if (!yearMatch) return null;
   const year = Number(yearMatch[1]);
+  // Old Style dual years ("1684/85", "1474-5", "1620/1621") must be consecutive years.
+  if (yearMatch[2] && resolveDualYear(year, yearMatch[2]) !== year + 1) return null;
+  // A bare 1-2 digit number is almost always an age typed into a date field, not a year.
+  // Zero-padded years ("0080") are real early dates and are kept.
+  if (yearMatch[1].length <= 2 && !bc && tokens.length === 1) return null;
   const dualYear = yearMatch[2] ? resolveDualYear(year, yearMatch[2]) : undefined;
   const rest = tokens.slice(0, -1);
 
@@ -174,9 +236,11 @@ function parseDatePart(raw: string): DatePart | null {
 }
 
 function resolveDualYear(year: number, suffix: string): number {
-  const century = Math.floor(year / 100) * 100;
-  const candidate = century + Number(suffix.padStart(2, '0').slice(-2));
-  return candidate < year ? candidate + 100 : candidate;
+  if (suffix.length >= 3) return Number(suffix);
+  const base = suffix.length === 1 ? Math.floor(year / 10) * 10 : Math.floor(year / 100) * 100;
+  const step = suffix.length === 1 ? 10 : 100;
+  const candidate = base + Number(suffix);
+  return candidate < year ? candidate + step : candidate;
 }
 
 function validPart(part: DatePart): DatePart | null {

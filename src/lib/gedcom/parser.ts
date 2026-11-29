@@ -122,6 +122,18 @@ export function parseGedcomDocument(content: string): GedcomDocument {
 
   validateLinks(individuals, families, ctx.warnings);
 
+  const droppedTags: Record<string, number> = {};
+  const walk = (node: GedcomNode, path: string) => {
+    for (const c of node.children) {
+      const childPath = `${path}.${c.tag}`;
+      if (!c.used) droppedTags[childPath] = (droppedTags[childPath] ?? 0) + 1;
+      walk(c, childPath);
+    }
+  };
+  for (const record of records) {
+    if (['INDI', 'FAM', 'SOUR', 'OBJE', 'NOTE', 'REPO'].includes(record.tag)) walk(record, record.tag);
+  }
+
   return {
     header,
     individuals,
@@ -141,6 +153,7 @@ export function parseGedcomDocument(content: string): GedcomDocument {
       facts: ctx.factCount,
     },
     customTags: ctx.customTags,
+    droppedTags,
     skippedRecords,
   };
 }
@@ -151,6 +164,7 @@ function countCustomTags(node: GedcomNode, counts: Record<string, number>) {
 }
 
 function preserve(node: GedcomNode): PreservedTag {
+  node.used = true;
   const tag: PreservedTag = { t: node.tag };
   if (node.value) tag.v = node.value.slice(0, MAX_PRESERVED_VALUE);
   if (node.children.length > 0) tag.c = node.children.slice(0, 20).map(preserve);
@@ -161,10 +175,49 @@ function pushPreserved(list: PreservedTag[], node: GedcomNode) {
   if (list.length < MAX_PRESERVED_PER_RECORD) list.push(preserve(node));
 }
 
+const ENTITIES: Record<string, string> = {
+  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', bull: '•', ndash: '–',
+  mdash: '—', hellip: '…', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', aelig: 'æ',
+  AElig: 'Æ', eacute: 'é', egrave: 'è', ouml: 'ö', uuml: 'ü', auml: 'ä', copy: '©',
+};
+
+function decodeEntities(text: string): string {
+  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (match, code: string) => {
+    if (code[0] === '#') {
+      const n = code[1].toLowerCase() === 'x' ? parseInt(code.slice(2), 16) : Number(code.slice(1));
+      return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : match;
+    }
+    return ENTITIES[code] ?? ENTITIES[code.toLowerCase()] ?? match;
+  });
+}
+
+const MAX_STORY = 20000;
+
+/** Plain text from an Ancestry story (_META: XML lines wrapping escaped HTML). */
+export function ancestryStoryText(meta: string): string {
+  const html = decodeEntities(
+    meta.replace(/<line\s*\/>/g, '\n').replace(/<\/line>/g, '\n').replace(/<[^>]+>/g, '')
+  );
+  const text = decodeEntities(
+    html
+      .replace(/<(br|\/p|\/div|\/tr|\/li|\/h\d)\b[^>]*>/gi, '\n')
+      .replace(/<\/td>/gi, ' ')
+      .replace(/<[^>]+>/g, '')
+  );
+  const cleaned = text
+    .split('\n')
+    .map((l) => l.replace(/[ \t\u00a0]+/g, ' ').trim())
+    .filter((l, i, all) => l || (i > 0 && all[i - 1]))
+    .join('\n')
+    .trim();
+  return cleaned.length > MAX_STORY ? `${cleaned.slice(0, MAX_STORY)}…` : cleaned;
+}
+
 function parseHeader(record: GedcomNode): GedcomHeader {
   const sour = child(record, 'SOUR');
   const gedc = child(record, 'GEDC');
-  const tree = child(record, '_TREE');
+  // Ancestry nests _TREE under HEAD.SOUR; older exports put it at level 1.
+  const tree = child(record, '_TREE') ?? (sour ? child(sour, '_TREE') : undefined);
   return {
     sourceSystem: sour?.value.trim() || undefined,
     sourceName: sour ? childValue(sour, 'NAME') || undefined : undefined,
@@ -193,42 +246,73 @@ function parseNotes(node: GedcomNode, ctx: Context): string[] {
     .filter(Boolean);
 }
 
+function mediaType(file: GedcomNode | undefined): string | undefined {
+  const form = file ? child(file, 'FORM') : undefined;
+  if (!form) return undefined;
+  return (childValue(form, 'TYPE') || childValue(form, '_MTYPE') || '').toLowerCase() || undefined;
+}
+
 function parseMediaRecord(record: GedcomNode, ctx: Context): GedcomMediaObject {
   const outerForm = childValue(record, 'FORM') || undefined;
   const outerTitle = childValue(record, 'TITL') || undefined;
-  return {
+  const media: GedcomMediaObject = {
     xref: record.xref ?? '',
     files: children(record, 'FILE').map((f) => ({
       file: f.value.trim(),
       form: childValue(f, 'FORM') || outerForm,
       title: childValue(f, 'TITL') || outerTitle,
+      type: mediaType(f),
     })),
     title: outerTitle,
     notes: parseNotes(record, ctx),
   };
+  const date = childValue(record, 'DATE');
+  const place = childValue(record, 'PLAC');
+  const description = childValue(record, '_DSCR');
+  const meta = childValue(record, '_META');
+  const oid = childValue(record, '_OID');
+  if (date) media.date = date;
+  if (place) media.place = place;
+  if (description) media.description = description;
+  if (meta) {
+    const text = ancestryStoryText(meta);
+    if (text) media.text = text;
+  }
+  if (oid) media.ancestryId = oid;
+  return media;
+}
+
+function mediaRefFromRecord(xref: string, record: GedcomMediaObject | undefined): GedcomMediaRef {
+  const file = record?.files[0];
+  const ref: GedcomMediaRef = { xref };
+  if (file?.file) ref.file = file.file;
+  if (file?.form) ref.form = file.form;
+  if (file?.title ?? record?.title) ref.title = file?.title ?? record?.title;
+  if (file?.type) ref.type = file.type;
+  if (record?.date) ref.date = record.date;
+  if (record?.place) ref.place = record.place;
+  if (record?.description) ref.description = record.description;
+  if (record?.text) ref.text = record.text;
+  else if (record?.notes.length) ref.text = record.notes.join('\n\n');
+  if (record?.ancestryId) ref.ancestryId = record.ancestryId;
+  return ref;
 }
 
 function parseMediaRefs(node: GedcomNode, ctx: Context): GedcomMediaRef[] {
   const refs: GedcomMediaRef[] = [];
   for (const obje of children(node, 'OBJE')) {
+    let ref: GedcomMediaRef;
     if (isPointer(obje.value)) {
       const xref = stripXref(obje.value);
       const record = ctx.media.get(xref);
-      const file = record?.files[0];
-      refs.push({
-        xref,
-        file: file?.file,
-        form: file?.form,
-        title: file?.title ?? record?.title,
-      });
+      if (!record) ctx.warnings.push(`Line ${obje.line}: media @${xref}@ not found`);
+      ref = mediaRefFromRecord(xref, record);
     } else {
-      const fileNode = child(obje, 'FILE');
-      refs.push({
-        file: fileNode?.value.trim() || undefined,
-        form: (fileNode && childValue(fileNode, 'FORM')) || childValue(obje, 'FORM') || undefined,
-        title: (fileNode && childValue(fileNode, 'TITL')) || childValue(obje, 'TITL') || undefined,
-      });
+      ref = mediaRefFromRecord('', parseMediaRecord(obje, ctx));
+      delete ref.xref;
     }
+    if (/^y/i.test(childValue(obje, '_PRIM'))) ref.primary = true;
+    refs.push(ref);
   }
   return refs;
 }
@@ -248,7 +332,12 @@ function parseSourceRecord(record: GedcomNode, ctx: Context): GedcomSource {
   const text = childValue(record, 'TEXT');
   const apid = childValue(record, '_APID');
   if (author) source.author = author;
-  if (publication) source.publication = publication;
+  if (publication) {
+    // Ancestry adds PUBL.PLAC and PUBL.DATE; fold them into the publication text.
+    const publ = child(record, 'PUBL')!;
+    const details = [childValue(publ, 'PLAC'), childValue(publ, 'DATE')].filter(Boolean).join(', ');
+    source.publication = details ? `${publication} (${details})` : publication;
+  }
   if (abbreviation) source.abbreviation = abbreviation;
   if (text) source.text = text;
   if (apid) source.apid = apid;
@@ -282,6 +371,7 @@ function parseCitations(node: GedcomNode, ctx: Context): GedcomCitation[] {
     }
     const extra: PreservedTag[] = [];
     for (const c of sour.children) {
+      c.used = true;
       switch (c.tag) {
         case 'PAGE': citation.page = c.value.trim(); break;
         case 'QUAY': citation.quality = c.value.trim(); break;
@@ -294,11 +384,14 @@ function parseCitations(node: GedcomNode, ctx: Context): GedcomCitation[] {
         case 'DATA': {
           const date = childValue(c, 'DATE');
           const text = children(c, 'TEXT').map((t) => t.value).join('\n').trim();
+          const www = childValue(c, 'WWW');
           if (date) citation.date = date;
           if (text) citation.text = text;
+          if (www) citation.url = www;
           break;
         }
         case 'TEXT': citation.text = c.value.trim(); break;
+        case 'WWW': citation.url = c.value.trim(); break;
         case 'OBJE': break;
         default: pushPreserved(extra, c);
       }
@@ -313,11 +406,13 @@ function parseCitations(node: GedcomNode, ctx: Context): GedcomCitation[] {
 
 function parseFact(node: GedcomNode, ctx: Context): GedcomFact {
   ctx.factCount++;
+  node.used = true;
   const fact: GedcomFact = { tag: node.tag };
   const value = node.value.trim();
   if (value && value !== 'Y') fact.value = value;
   const extra: PreservedTag[] = [];
   for (const c of node.children) {
+    c.used = true;
     switch (c.tag) {
       case 'TYPE': fact.type = c.value.trim(); break;
       case 'DATE': fact.date = c.value.trim(); break;
@@ -392,7 +487,7 @@ function parsePedigree(value: string | undefined): Pedigree | undefined {
   return 'unknown';
 }
 
-const INDI_HANDLED = new Set(['NAME', 'SEX', 'FAMC', 'FAMS', 'NOTE', 'SOUR', 'OBJE', '_MTTAG', '_PHOTO']);
+const INDI_HANDLED = new Set(['NAME', 'SEX', 'FAMC', 'FAMS', 'NOTE', 'SOUR', 'OBJE', '_MTTAG', '_PHOTO', '_WLNK']);
 
 function parseIndividual(record: GedcomNode, ctx: Context): GedcomIndividual {
   const sexValue = childValue(record, 'SEX').toUpperCase();
@@ -421,15 +516,23 @@ function parseIndividual(record: GedcomNode, ctx: Context): GedcomIndividual {
     extra: [],
   };
 
+  // Ancestry puts record citations on SEX too; keep them with the person's citations.
+  const sex = child(record, 'SEX');
+  if (sex) indi.citations.push(...parseCitations(sex, ctx));
+
+  // Ancestry web links: TITL plus the URL in NOTE.
+  for (const link of children(record, '_WLNK')) {
+    const url = childValue(link, 'NOTE') || link.value.trim();
+    const title = childValue(link, 'TITL');
+    if (url || title) indi.media.push({ type: 'link', ...(url ? { file: url } : {}), ...(title ? { title } : {}) });
+  }
+
   const photo = child(record, '_PHOTO');
   if (photo && isPointer(photo.value)) {
     const xref = stripXref(photo.value);
     const existing = indi.media.find((m) => m.xref === xref);
     if (existing) existing.primary = true;
-    else {
-      const file = ctx.media.get(xref)?.files[0];
-      indi.media.unshift({ xref, file: file?.file, form: file?.form, title: file?.title, primary: true });
-    }
+    else indi.media.unshift({ ...mediaRefFromRecord(xref, ctx.media.get(xref)), primary: true });
   }
 
   for (const c of record.children) {

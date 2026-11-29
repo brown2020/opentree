@@ -236,3 +236,106 @@ describe('living status and import plan', () => {
     expect(plan.warnings.some((w) => w.includes('not in the file'))).toBe(true);
   });
 });
+
+describe('Ancestry 2025 export structures', () => {
+  // Invented data in the exact shapes found in a real Ancestry Member Trees 2025.08 export.
+  const text = [
+    '0 HEAD',
+    '1 SOUR Ancestry.com Family Trees',
+    '2 NAME Ancestry.com Member Trees',
+    '2 VERS 2025.08',
+    '2 _TREE Example Family Tree',
+    '3 RIN 1',
+    '1 CHAR UTF-8',
+    '0 @I_1@ INDI',
+    '1 NAME Ada /Example/',
+    '2 SOUR @S1@',
+    '3 _APID 1,1788::1',
+    '1 SEX F',
+    '2 SOUR @S1@',
+    '3 _APID 1,1788::2',
+    '1 BIRT',
+    '2 DATE 24Oct1824',
+    '2 SOUR @S1@',
+    '3 DATA',
+    '4 WWW https://example.com/clipping/1',
+    '1 MARR',
+    '2 DATE Bet. 1845–1850',
+    '1 NOTE Line one\u2028still line one',
+    '1 OBJE @O1@',
+    '2 _PRIM Y',
+    '2 _CROP',
+    '3 _LEFT 0',
+    '1 OBJE @O2@',
+    '1 _WLNK',
+    '2 TITL Obituary',
+    '2 NOTE https://example.com/obituary',
+    '0 @S1@ SOUR',
+    '1 TITL Example Records',
+    '1 PUBL Example Publisher',
+    '2 DATE 2014',
+    '2 PLAC Provo, UT, USA',
+    '0 @O1@ OBJE',
+    '1 FILE',
+    '2 FORM jpg',
+    '3 TYPE image',
+    '3 _SIZE 0',
+    '2 TITL Portrait of Ada',
+    '1 DATE 1870',
+    '1 PLAC Boston',
+    '1 _OID 00000000-0000-0000-0000-000000000001',
+    '1 _USER abc',
+    '2 _ENCR 1',
+    '0 @O2@ OBJE',
+    '1 FILE',
+    '2 FORM',
+    '3 TYPE story',
+    '2 TITL Ada’s story',
+    '1 _DSCR https://example.com/memorial/1',
+    '1 _META <metadataxml><content><line>&lt;p&gt;Ada was born &amp;amp; raised&lt;br&gt;in Boston.&lt;/p&gt;</line></content></metadataxml>',
+    '0 TRLR',
+  ].join('\n');
+  const doc = parseGedcomDocument(text);
+  const ada = doc.individuals[0];
+
+  it('parses without warnings, including U+2028 inside values', () => {
+    expect(doc.warnings).toEqual([]);
+    expect(ada.notes[0]).toBe('Line one\u2028still line one');
+    expect(doc.header.treeName).toBe('Example Family Tree');
+  });
+
+  it('keeps name and sex citations, citation URLs, and source publication details', () => {
+    expect(ada.names[0].citations?.[0].apid).toBe('1,1788::1');
+    expect(ada.citations.map((c) => c.apid)).toContain('1,1788::2');
+    expect(ada.facts.find((f) => f.tag === 'BIRT')?.citations?.[0].url).toBe('https://example.com/clipping/1');
+    expect(doc.sources[0].publication).toBe('Example Publisher (Provo, UT, USA, 2014)');
+  });
+
+  it('reads person-level MARR, en-dash ranges, and glued dates', () => {
+    expect(ada.facts.find((f) => f.tag === 'MARR')?.date).toBe('Bet. 1845–1850');
+    const plan = buildImportPlan(doc, new Date(2026, 0, 1));
+    expect(plan.stats.unparsedDates).toBe(0);
+    expect(plan.persons[0].birthDate?.getFullYear()).toBe(1824);
+  });
+
+  it('keeps Ancestry media metadata, stories as text, primary photos, and web links', () => {
+    const [photo, story, link] = ada.media;
+    expect(photo).toMatchObject({
+      xref: 'O1', type: 'image', title: 'Portrait of Ada', date: '1870', place: 'Boston',
+      ancestryId: '00000000-0000-0000-0000-000000000001', primary: true,
+    });
+    expect(photo.file).toBeUndefined();
+    expect(story).toMatchObject({ type: 'story', description: 'https://example.com/memorial/1', text: 'Ada was born & raised\nin Boston.' });
+    expect(link).toMatchObject({ type: 'link', title: 'Obituary', file: 'https://example.com/obituary' });
+  });
+
+  it('reports Ancestry-internal tags it does not import', () => {
+    expect(doc.droppedTags).toMatchObject({
+      'OBJE._USER': 1,
+      'OBJE._USER._ENCR': 1,
+      'OBJE.FILE.FORM._SIZE': 1,
+      'INDI.OBJE._CROP': 1,
+    });
+    expect(doc.droppedTags['INDI.NAME.SOUR']).toBeUndefined();
+  });
+});
