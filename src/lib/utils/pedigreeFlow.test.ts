@@ -197,9 +197,11 @@ function linkIsHidden(link: TreeLink, nodes: PositionedNode[]): boolean {
 }
 
 describe('calculateRelationship', () => {
+  // Reads as "first person is the <label> of the second person", as the calculator modal shows it.
   it('labels the core family links used while building a tree', () => {
-    expect(calculateRelationship('self', 'parent', persons, relationships)).toBe('Parent');
-    expect(calculateRelationship('self', 'child', persons, relationships)).toBe('Child');
+    expect(calculateRelationship('self', 'parent', persons, relationships)).toBe('Child');
+    expect(calculateRelationship('self', 'child', persons, relationships)).toBe('Parent');
+    expect(calculateRelationship('parent', 'self', persons, relationships)).toBe('Parent');
     expect(calculateRelationship('self', 'spouse', persons, relationships)).toBe('Spouse');
     expect(calculateRelationship('self', 'stranger', persons, relationships)).toBe(
       'Not related'

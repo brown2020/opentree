@@ -3,7 +3,7 @@
 import { useState, useMemo } from 'react';
 import { Modal } from '@/components/ui/Modal';
 import type { Person, Relationship } from '@/lib/types';
-import { calculateRelationship } from '@/lib/utils/relationshipCalculator';
+import { describeRelationship } from '@/lib/utils/relationshipCalculator';
 
 interface RelationshipCalculatorModalProps {
   isOpen: boolean;
@@ -23,10 +23,14 @@ export function RelationshipCalculatorModal({
   const [search1, setSearch1] = useState('');
   const [search2, setSearch2] = useState('');
 
-  const result = useMemo(() => {
+  const detail = useMemo(() => {
     if (!person1Id || !person2Id) return null;
-    return calculateRelationship(person1Id, person2Id, persons, relationships);
+    return describeRelationship(person1Id, person2Id, persons, relationships);
   }, [person1Id, person2Id, persons, relationships]);
+  const result = detail?.label ?? null;
+  const commonAncestors = (detail?.commonAncestorIds ?? [])
+    .map((id) => persons.find((p) => p.id === id))
+    .filter((p): p is Person => !!p);
 
   const person1 = persons.find((p) => p.id === person1Id);
   const person2 = persons.find((p) => p.id === person2Id);
@@ -95,6 +99,12 @@ export function RelationshipCalculatorModal({
             <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
               of {person2?.firstName}
             </p>
+            {commonAncestors.length > 0 && (
+              <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
+                Common {commonAncestors.length === 1 ? 'ancestor' : 'ancestors'}:{' '}
+                {commonAncestors.map((p) => `${p.firstName} ${p.lastName}`).join(' and ')}
+              </p>
+            )}
           </div>
         )}
 
