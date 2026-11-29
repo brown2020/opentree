@@ -10,7 +10,7 @@ export function PersonOverviewTab({ ctx }: { ctx: UiCtx }) {
   const {
     activeTab, showFullDetails, displayPerson, personId, treeId, familyIndex, genealogy,
     genealogyLoading, lifeEvents, sourceGroups, getLifespanLabel, canViewFullPerson,
-    setQuickAddType, setRelModalOpen, setActiveTab,
+    setQuickAddType, setRelModalOpen, setActiveTab, canEdit,
   } = ctx;
   if (activeTab !== 'overview') return null;
 
@@ -21,8 +21,8 @@ export function PersonOverviewTab({ ctx }: { ctx: UiCtx }) {
       treeId={treeId}
       getLifespanLabel={getLifespanLabel}
       canViewFull={canViewFullPerson}
-      onQuickAdd={setQuickAddType}
-      onAddRelationship={() => setRelModalOpen(true)}
+      onQuickAdd={canEdit ? setQuickAddType : undefined}
+      onAddRelationship={canEdit ? () => setRelModalOpen(true) : undefined}
     />
   );
 

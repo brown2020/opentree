@@ -8,6 +8,7 @@ import { useTreeStore } from '@/lib/stores/treeStore';
 import { useTreeDetails } from '@/lib/hooks/useTree';
 import { useMembers } from '@/lib/hooks/useMembers';
 import { useTreePrivacy } from '@/lib/hooks/useTreePrivacy';
+import { useAuth } from '@/lib/hooks/useAuth';
 import { usePersonRelations } from '@/lib/hooks/usePersonRelations';
 import { usePersonDetailActions } from '@/lib/hooks/usePersonDetailActions';
 import { buildPersonDetailCtx } from '@/lib/hooks/buildPersonDetailCtx';
@@ -40,6 +41,12 @@ export function usePersonDetailModel() {
     () => buildFamilyIndex(displayPersons, relationships),
     [displayPersons, relationships]
   );
+  const { user } = useAuth();
+  const canEdit =
+    !!tree &&
+    !!user &&
+    (tree.userId === user.uid ||
+      members.some((m) => m.userId === user.uid && m.accessLevel === 'editor'));
   const canSeeDetail = !!person && canViewFullPerson(person);
   const { genealogy, loading: genealogyLoading } = usePersonGenealogy(treeId, personId, canSeeDetail);
   const { events: manualEvents } = useTimeline(canSeeDetail ? treeId : null, personId);
@@ -87,6 +94,7 @@ export function usePersonDetailModel() {
     lifeEvents,
     sourceGroups,
     getLifespanLabel,
+    canEdit,
     ...actions,
   });
 

@@ -12,7 +12,7 @@ import { displayGedcomDateString } from '@/lib/gedcom/date';
 export function PersonDetailHeader({ ctx }: { ctx: UiCtx }) {
   const {
     treeId, tree, person, personId, displayPerson, birthDate, deathDate, computedAge,
-    genderColor, initials, tabs, activeTab, setActiveTab, setRelModalOpen, genealogy,
+    genderColor, initials, tabs, activeTab, setActiveTab, setRelModalOpen, genealogy, canEdit,
   } = ctx;
   const showDate = (date: Date, text?: string | null) =>
     text ? displayGedcomDateString(text) : format(date, 'MMMM d, yyyy');
@@ -35,7 +35,7 @@ export function PersonDetailHeader({ ctx }: { ctx: UiCtx }) {
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
         </svg>
         <span className="truncate font-medium text-gray-900 dark:text-gray-100">
-          {person.firstName} {person.lastName}
+          {displayPerson.firstName} {displayPerson.lastName}
         </span>
       </nav>
 
@@ -106,6 +106,7 @@ export function PersonDetailHeader({ ctx }: { ctx: UiCtx }) {
           )}
         </div>
 
+        {canEdit && (
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={() => setRelModalOpen(true)}>
             <svg className="-ml-0.5 mr-1.5 h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -122,6 +123,7 @@ export function PersonDetailHeader({ ctx }: { ctx: UiCtx }) {
             </Button>
           </Link>
         </div>
+        )}
       </div>
 
       {/* Tabs */}

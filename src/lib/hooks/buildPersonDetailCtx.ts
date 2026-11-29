@@ -74,13 +74,14 @@ export function buildPersonDetailCtx(input: {
   lifeEvents: LifeEvent[];
   sourceGroups: SourceGroup[];
   getLifespanLabel: (person: Person) => string;
+  canEdit: boolean;
 }) {
-  const { person, displayPerson, related, showFullDetails } = input;
+  const { displayPerson, related, showFullDetails } = input;
   const birthDate = timestampToDate(displayPerson.birthDate);
   const deathDate = timestampToDate(displayPerson.deathDate);
   const computedAge = computeAge(birthDate, deathDate, displayPerson.isLiving);
   const initials =
-    `${person.firstName?.[0] || ''}${person.lastName?.[0] || ''}`.toUpperCase() || '?';
+    `${displayPerson.firstName?.[0] || ''}${displayPerson.lastName?.[0] || ''}`.toUpperCase() || '?';
   const hasRelationships =
     related.parents.length > 0 ||
     related.children.length > 0 ||

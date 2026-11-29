@@ -3,7 +3,8 @@
 import { Suspense, useState } from 'react';
 import { useParams, useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { usePersonDetails, usePersons } from '@/lib/hooks/usePerson';
+import { usePersons } from '@/lib/hooks/usePerson';
+import { useViewerPerson } from '@/lib/hooks/useViewerPerson';
 import { PersonForm } from '@/components/person/PersonForm';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import type { PersonSchemaFormData } from '@/lib/utils/validation';
@@ -15,7 +16,7 @@ function EditPersonContent() {
   const personId = params.personId as string;
   const treeId = searchParams.get('tree');
 
-  const { person, loading } = usePersonDetails(treeId, personId);
+  const { rawPerson: person, canEdit, loading } = useViewerPerson(treeId, personId);
   const { update } = usePersons(treeId);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -42,7 +43,7 @@ function EditPersonContent() {
     );
   }
 
-  if (!person || !treeId) {
+  if (!person || !treeId || !canEdit) {
     return (
       <div className="flex min-h-[50vh] flex-col items-center justify-center">
         <p className="text-gray-500 dark:text-gray-400">Person not found</p>

@@ -17,6 +17,7 @@ export function TreePageMain({ ctx }: { ctx: UiCtx }) {
     addModalOpen,
     addRel,
     calcOpen,
+    canEdit,
     canViewFullPerson,
     chartRoot,
     connectedPersons,
@@ -170,9 +171,9 @@ export function TreePageMain({ ctx }: { ctx: UiCtx }) {
                   onCriteriaChange={setSearchCriteria}
                   getLifespanLabel={getLifespanLabel}
                   onShowInTree={handleShowInTree}
-                  onAddRelationship={(person: UiCtx) =>
+                  onAddRelationship={canEdit ? (person: UiCtx) =>
                     handleOpenRelModal(persons.find((p: UiCtx) => p.id === person.id) ?? person)
-                  }
+                    : undefined}
                 />
               ) : viewMode === 'indexes' ? (
                 <IndexesView

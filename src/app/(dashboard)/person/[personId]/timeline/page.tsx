@@ -3,7 +3,7 @@
 import { Suspense } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { usePersonDetails } from '@/lib/hooks/usePerson';
+import { useViewerPerson } from '@/lib/hooks/useViewerPerson';
 import { TimelineView } from '@/components/person/TimelineView';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 
@@ -13,7 +13,7 @@ function PersonTimelineContent() {
   const personId = params.personId as string;
   const treeId = searchParams.get('tree');
 
-  const { person, loading } = usePersonDetails(treeId, personId);
+  const { person, canViewFull, loading } = useViewerPerson(treeId, personId);
 
   if (loading) {
     return (
@@ -23,7 +23,7 @@ function PersonTimelineContent() {
     );
   }
 
-  if (!person || !treeId) {
+  if (!person || !treeId || !canViewFull) {
     return (
       <div className="flex min-h-[50vh] flex-col items-center justify-center">
         <p className="text-gray-500 dark:text-gray-400">Person not found</p>

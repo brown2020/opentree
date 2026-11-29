@@ -259,6 +259,7 @@ export default function TreePage() {
     addModalOpen,
     addRel,
     calcOpen,
+    canEdit,
     canViewFullPerson,
     chartRoot,
     connectedPersons,

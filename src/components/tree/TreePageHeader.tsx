@@ -12,6 +12,7 @@ export function TreePageHeader({ ctx }: { ctx: UiCtx }) {
     addModalOpen,
     addRel,
     calcOpen,
+    canEdit,
     create,
     deletePerson,
     displayPersons,
@@ -124,6 +125,7 @@ export function TreePageHeader({ ctx }: { ctx: UiCtx }) {
           )}
 
           {/* Action buttons */}
+          {canEdit && (
           <Button onClick={() => setAddModalOpen(true)} size="sm">
             <svg
               className="-ml-1 mr-1.5 h-4 w-4"
@@ -140,6 +142,7 @@ export function TreePageHeader({ ctx }: { ctx: UiCtx }) {
             </svg>
             Add Person
           </Button>
+          )}
 
           {/* More menu */}
           <div className="flex gap-1">
