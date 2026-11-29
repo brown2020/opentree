@@ -1,7 +1,9 @@
 import {
   collection,
   doc,
+  deleteDoc,
   serverTimestamp,
+  setDoc,
   Timestamp,
   writeBatch,
   type DocumentReference,
@@ -32,6 +34,52 @@ interface Op {
   phase: ImportProgress['phase'];
   /** Ops sharing a group (a person's three documents) are committed in the same batch. */
   group: number;
+  kind: WriteKind;
+}
+
+type WriteKind = 'source' | 'person' | 'profile' | 'genealogy' | 'relationship';
+
+const KIND_LABEL: Record<WriteKind, string> = {
+  source: 'a source',
+  person: 'a person',
+  profile: "a person's private profile",
+  genealogy: "a person's genealogy record",
+  relationship: 'a relationship',
+};
+
+/** A write the security rules denied, with the document path and what it was. */
+export class ImportWriteError extends Error {
+  constructor(
+    readonly path: string,
+    readonly kind: WriteKind,
+    readonly code: string | undefined,
+    message: string
+  ) {
+    super(message);
+    this.name = 'ImportWriteError';
+  }
+}
+
+/**
+ * Explain a denied write. Kinds added in this app version (sources, the
+ * genealogy record, new profile fields) fail when Firebase still runs older
+ * security rules, which is easy to miss after a deploy.
+ */
+export function describeDeniedWrite(
+  kind: WriteKind,
+  path: string,
+  code: string | undefined,
+  personDocAllowed: boolean
+): string {
+  const what = `Firebase denied creating ${KIND_LABEL[kind]} at ${path}${code ? ` (${code})` : ''}.`;
+  if (code !== 'permission-denied') return what;
+  if (kind === 'person') {
+    return `${what} You may not have edit access to this tree. Only the owner and editors can import.`;
+  }
+  if (personDocAllowed && kind !== 'relationship') {
+    return `${what} Adding people is allowed but this is not, so the Firestore security rules deployed to this Firebase project are older than this version of OpenTree. Deploy firestore.rules from the repository (firebase deploy --only firestore) and import again. Nothing was imported.`;
+  }
+  return `${what} Check that the Firestore security rules deployed to this project match firestore.rules in the repository.`;
 }
 
 const RETRYABLE = new Set(['unavailable', 'deadline-exceeded', 'resource-exhausted', 'aborted', 'internal']);
@@ -95,6 +143,7 @@ export async function commitGedcomImport(opts: {
       data: { ...stripUndefined(data), createdAt: serverTimestamp() },
       phase: 'sources',
       group,
+      kind: 'source',
     });
   }
 
@@ -114,6 +163,7 @@ export async function commitGedcomImport(opts: {
       },
       phase: 'people',
       group,
+      kind: 'person',
     });
     ops.push({
       ref: doc(personRef, 'restricted', RESTRICTED_PROFILE_ID),
@@ -135,6 +185,7 @@ export async function commitGedcomImport(opts: {
       },
       phase: 'people',
       group,
+      kind: 'profile',
     });
     const g = p.genealogy;
     ops.push({
@@ -149,6 +200,7 @@ export async function commitGedcomImport(opts: {
       },
       phase: 'people',
       group,
+      kind: 'genealogy',
     });
   }
 
@@ -179,22 +231,44 @@ export async function commitGedcomImport(opts: {
       },
       phase: 'relationships',
       group,
+      kind: 'relationship',
     });
   }
 
   const total = ops.length;
   onProgress?.({ written: 0, total, phase: ops[0]?.phase ?? 'done' });
 
+  // Preflight: write one person (all three documents) and one source on their
+  // own, so a rules problem names the exact collection instead of failing a
+  // whole batch. On failure, undo the preflight writes so the tree stays empty.
+  const firstPerson = ops.filter((op) => op.kind !== 'source' && op.kind !== 'relationship').slice(0, 3);
+  const firstSource = ops.find((op) => op.kind === 'source');
+  const preflight = [...firstPerson, ...(firstSource ? [firstSource] : [])];
+  const preflightDone: Op[] = [];
+  for (const op of preflight) {
+    try {
+      await setDoc(op.ref, op.data);
+      preflightDone.push(op);
+    } catch (err) {
+      const personDocAllowed = preflightDone.some((done) => done.kind === 'person');
+      await Promise.all(preflightDone.map((done) => deleteDoc(done.ref).catch(() => undefined)));
+      throw new ImportWriteError(op.ref.path, op.kind, errorCode(err), describeDeniedWrite(op.kind, op.ref.path, errorCode(err), personDocAllowed));
+    }
+  }
+  const preflightSet = new Set(preflight);
+
   const groups: Op[][] = [];
   for (const op of ops) {
+    if (preflightSet.has(op)) continue;
     const last = groups[groups.length - 1];
     if (last && last[0].group === op.group) last.push(op);
     else groups.push([op]);
   }
   const batches = packIntoBatches(groups, IMPORT_BATCH_SIZE);
 
-  let written = 0;
-  let peopleWritten = 0;
+  let written = preflight.length;
+  let peopleWritten = firstPerson.length / 3;
+  onProgress?.({ written, total, phase: 'people' });
   try {
     await runWithConcurrency(batches, BATCH_CONCURRENCY, async (chunk) => {
       for (let attempt = 0; ; attempt++) {
@@ -209,11 +283,22 @@ export async function commitGedcomImport(opts: {
             await sleep(1000 * 2 ** attempt);
             continue;
           }
+          if (code === 'permission-denied') {
+            // A denied batch writes nothing; replay it one write at a time to name the document.
+            for (const op of chunk) {
+              try {
+                await setDoc(op.ref, op.data);
+              } catch (opErr) {
+                throw new ImportWriteError(op.ref.path, op.kind, errorCode(opErr), describeDeniedWrite(op.kind, op.ref.path, errorCode(opErr), true));
+              }
+            }
+            break;
+          }
           throw err;
         }
       }
       written += chunk.length;
-      peopleWritten += chunk.filter((op) => op.phase === 'people').length / 3;
+      peopleWritten += chunk.filter((op) => op.kind === 'person').length;
       onProgress?.({ written, total, phase: chunk[chunk.length - 1].phase });
     });
   } catch (err) {

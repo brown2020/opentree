@@ -174,8 +174,9 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
         </nav>
 
         <div className="border-t border-gray-200 p-4 dark:border-gray-700">
-          <p className="text-xs text-gray-500 dark:text-gray-400">
-            OpenTree v0.2.0
+          <p className="text-xs text-gray-500 dark:text-gray-400" title={process.env.NEXT_PUBLIC_BUILD_SHA || undefined}>
+            OpenTree v{process.env.NEXT_PUBLIC_APP_VERSION}
+            {process.env.NEXT_PUBLIC_BUILD_SHA ? ` · ${process.env.NEXT_PUBLIC_BUILD_SHA.slice(0, 7)}` : ''}
           </p>
         </div>
       </aside>
