@@ -385,6 +385,14 @@ service cloud.firestore {
       }
     }
 
+    // Collection group: load a whole tree's restricted profiles in one query.
+    // Only the owner and editors (who may read every profile) can run it.
+    match /{path=**}/restricted/{docId} {
+      allow list: if isAuthenticated()
+        && resource.data.treeId is string
+        && canViewSensitive(resource.data.treeId);
+    }
+
     // Collection group: resolve pending invites for the authenticated user
     match /{path=**}/invites/{inviteId} {
       allow read, delete: if isAuthenticated()
@@ -530,8 +538,9 @@ service cloud.firestore {
       return data.keys().hasOnly([
           'middleName', 'maidenName', 'birthDate', 'birthPlace',
           'deathDate', 'deathPlace', 'bio', 'profilePhotoUrl', 'updatedAt',
-          'birthDateText', 'deathDateText', 'places', 'altNames'
+          'birthDateText', 'deathDateText', 'places', 'altNames', 'treeId'
         ])
+        && optionalString(data, 'treeId', 128)
         && optionalString(data, 'birthDateText', 100)
         && optionalString(data, 'deathDateText', 100)
         && optionalStringList(data, 'places', 50)

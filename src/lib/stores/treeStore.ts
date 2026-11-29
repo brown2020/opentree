@@ -5,11 +5,14 @@ interface TreeState {
   currentTree: Tree | null;
   persons: Person[];
   relationships: Relationship[];
+  /** `${userId}:${treeId}` the cached persons / relationships were loaded for. */
+  personsKey: string | null;
+  relationshipsKey: string | null;
   selectedPersonId: string | null;
   rootPersonId: string | null;
   setCurrentTree: (tree: Tree | null) => void;
-  setPersons: (persons: Person[]) => void;
-  setRelationships: (relationships: Relationship[]) => void;
+  setPersons: (persons: Person[], key?: string | null) => void;
+  setRelationships: (relationships: Relationship[], key?: string | null) => void;
   setSelectedPersonId: (id: string | null) => void;
   setRootPersonId: (id: string | null) => void;
   addPerson: (person: Person) => void;
@@ -21,11 +24,14 @@ export const useTreeStore = create<TreeState>((set) => ({
   currentTree: null,
   persons: [],
   relationships: [],
+  personsKey: null,
+  relationshipsKey: null,
   selectedPersonId: null,
   rootPersonId: null,
   setCurrentTree: (tree) => set({ currentTree: tree }),
-  setPersons: (persons) => set({ persons }),
-  setRelationships: (relationships) => set({ relationships }),
+  setPersons: (persons, key = null) => set({ persons, personsKey: key }),
+  setRelationships: (relationships, key = null) =>
+    set({ relationships, relationshipsKey: key }),
   setSelectedPersonId: (id) => set({ selectedPersonId: id }),
   setRootPersonId: (id) => set({ rootPersonId: id }),
   addPerson: (person) =>

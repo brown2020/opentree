@@ -1,5 +1,6 @@
 import {
   collection,
+  collectionGroup,
   doc,
   getDoc,
   getDocs,
@@ -260,6 +261,7 @@ export async function createPerson(
     updatedAt: serverTimestamp(),
   });
   batch.set(restrictedProfileRef(treeId, personRef.id), {
+    treeId,
     middleName: data.middleName || null,
     maidenName: data.maidenName || null,
     birthDate: data.birthDate ? Timestamp.fromDate(data.birthDate) : null,
@@ -286,19 +288,87 @@ export async function getPerson(
   return toPerson(docSnap.id, data, restricted);
 }
 
+/**
+ * Restricted profiles for a whole tree in one collection-group query (owner
+ * and editors only; profiles carry a treeId field for this). Returns null if
+ * the viewer may not run the query.
+ */
+async function readTreeProfiles(
+  treeId: string
+): Promise<Map<string, Record<string, unknown>> | null> {
+  try {
+    const snapshot = await getDocs(
+      query(collectionGroup(db, 'restricted'), where('treeId', '==', treeId))
+    );
+    const profiles = new Map<string, Record<string, unknown>>();
+    for (const d of snapshot.docs) {
+      const personId = d.ref.parent.parent?.id;
+      if (personId && d.id === RESTRICTED_PROFILE_ID) {
+        profiles.set(personId, d.data() as Record<string, unknown>);
+      }
+    }
+    return profiles;
+  } catch (err) {
+    if (isPermissionDenied(err)) return null;
+    throw err;
+  }
+}
+
+/** Read restricted profiles one by one with bounded concurrency. */
+async function readProfilesIndividually(
+  treeId: string,
+  personIds: string[]
+): Promise<Map<string, Record<string, unknown>>> {
+  const profiles = new Map<string, Record<string, unknown>>();
+  let next = 0;
+  const worker = async () => {
+    while (next < personIds.length) {
+      const id = personIds[next++];
+      const profile = await readRestrictedProfile(treeId, id);
+      if (profile) profiles.set(id, profile);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(100, personIds.length) }, worker));
+  return profiles;
+}
+
+/** Add treeId to older profiles so later loads can use the single query. Best effort. */
+async function backfillProfileTreeIds(treeId: string, personIds: string[]): Promise<void> {
+  try {
+    for (let i = 0; i < personIds.length; i += BATCH_LIMIT) {
+      const batch = writeBatch(db);
+      for (const id of personIds.slice(i, i + BATCH_LIMIT)) {
+        batch.set(restrictedProfileRef(treeId, id), { treeId }, { merge: true });
+      }
+      await batch.commit();
+    }
+  } catch {
+    // Viewers cannot write; they keep using per-person reads.
+  }
+}
+
 export async function getTreePersons(treeId: string): Promise<Person[]> {
-  const snapshot = await getDocs(collection(db, 'trees', treeId, 'persons'));
+  const [snapshot, bulkProfiles] = await Promise.all([
+    getDocs(collection(db, 'trees', treeId, 'persons')),
+    readTreeProfiles(treeId),
+  ]);
   const docs = snapshot.docs.map((d) => ({
     id: d.id,
     data: () => d.data() as Record<string, unknown>,
   }));
   await migrateLegacySensitiveFields(treeId, docs);
-  return Promise.all(
-    docs.map(async (d) => {
-      const restricted = await readRestrictedProfile(treeId, d.id);
-      return toPerson(d.id, d.data(), restricted);
-    })
-  );
+
+  const profiles = bulkProfiles ?? new Map<string, Record<string, unknown>>();
+  const missing = docs.map((d) => d.id).filter((id) => !profiles.has(id));
+  if (missing.length > 0) {
+    const individual = await readProfilesIndividually(treeId, missing);
+    for (const [id, profile] of individual) profiles.set(id, profile);
+    if (bulkProfiles && individual.size > 0) {
+      void backfillProfileTreeIds(treeId, [...individual.keys()]);
+    }
+  }
+
+  return docs.map((d) => toPerson(d.id, d.data(), profiles.get(d.id) ?? null));
 }
 
 export async function getTreePersonCount(treeId: string): Promise<number> {

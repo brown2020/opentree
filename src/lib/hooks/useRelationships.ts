@@ -8,27 +8,32 @@ import {
 } from '@/lib/firebase/relationships';
 import { logTreeActivity } from '@/lib/firebase/activity';
 import { useAuth } from './useAuth';
+import { useTreeStore } from '@/lib/stores/treeStore';
 import type { Relationship, RelationshipType } from '@/lib/types';
+
+const EMPTY: Relationship[] = [];
 
 export function useRelationships(treeId: string | null) {
   const { user } = useAuth();
-  const [relationships, setRelationships] = useState<Relationship[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cacheKey = treeId ? `${user?.uid ?? 'guest'}:${treeId}` : null;
+  const relationships = useTreeStore((s) =>
+    cacheKey !== null && s.relationshipsKey === cacheKey ? s.relationships : EMPTY
+  );
+  const setRelationships = useTreeStore((s) => s.setRelationships);
+  const isCached = useTreeStore((s) => cacheKey !== null && s.relationshipsKey === cacheKey);
+  const [loading, setLoading] = useState(!isCached);
   const [error, setError] = useState<string | null>(null);
 
   const fetchRelationships = useCallback(async () => {
     if (!treeId) {
-      setRelationships([]);
       setLoading(false);
       return;
     }
 
-    setLoading(true);
     setError(null);
-
     try {
       const data = await getTreeRelationships(treeId);
-      setRelationships(data);
+      setRelationships(data, cacheKey);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : 'Failed to fetch relationships'
@@ -36,18 +41,20 @@ export function useRelationships(treeId: string | null) {
     } finally {
       setLoading(false);
     }
-  }, [treeId]);
+  }, [treeId, cacheKey, setRelationships]);
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      if (!treeId) { setRelationships([]); setLoading(false); return; }
-      setLoading(true);
-      setError(null);
-      getTreeRelationships(treeId).then((data) => { if (!cancelled) setRelationships(data); }).catch((err) => { if (!cancelled) setError(err instanceof Error ? err.message : 'Failed to fetch relationships'); }).finally(() => { setLoading(false); });
-    })();
+    if (!treeId) { setLoading(false); return; }
+    if (useTreeStore.getState().relationshipsKey === cacheKey) { setLoading(false); return; }
+    setLoading(true);
+    setError(null);
+    getTreeRelationships(treeId)
+      .then((data) => { if (!cancelled) setRelationships(data, cacheKey); })
+      .catch((err) => { if (!cancelled) setError(err instanceof Error ? err.message : 'Failed to fetch relationships'); })
+      .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [treeId]);
+  }, [treeId, cacheKey, setRelationships]);
 
   const add = async (
     type: RelationshipType,

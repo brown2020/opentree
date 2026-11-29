@@ -108,6 +108,7 @@ export async function commitGedcomImport(opts: {
     ops.push({
       ref: doc(personRef, 'restricted', RESTRICTED_PROFILE_ID),
       data: {
+        treeId,
         middleName: p.middleName,
         maidenName: null,
         birthDate: p.birthDate ? Timestamp.fromDate(p.birthDate) : null,

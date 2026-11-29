@@ -16,10 +16,13 @@ import type { PersonSchemaFormData } from '@/lib/utils/validation';
 
 export function usePersons(treeId: string | null) {
   const { user } = useAuth();
-  const { setPersons } = useTreeStore();
-  const [loading, setLoading] = useState(true);
+  const setPersons = useTreeStore((s) => s.setPersons);
+  const cacheKey = treeId ? `${user?.uid ?? 'guest'}:${treeId}` : null;
+  const isCached = useTreeStore((s) => cacheKey !== null && s.personsKey === cacheKey);
+  const [loading, setLoading] = useState(!isCached);
   const [error, setError] = useState<string | null>(null);
 
+  /** Reload persons. Keeps showing the current list while refreshing. */
   const fetchPersons = useCallback(async () => {
     if (!treeId) {
       setPersons([]);
@@ -27,29 +30,30 @@ export function usePersons(treeId: string | null) {
       return;
     }
 
-    setLoading(true);
     setError(null);
-
     try {
       const data = await getTreePersons(treeId);
-      setPersons(data);
+      setPersons(data, cacheKey);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to fetch persons');
     } finally {
       setLoading(false);
     }
-  }, [treeId, setPersons]);
+  }, [treeId, cacheKey, setPersons]);
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      if (!treeId) { setPersons([]); setLoading(false); return; }
-      setLoading(true);
-      setError(null);
-      getTreePersons(treeId).then((data) => { if (!cancelled) setPersons(data); }).catch((err) => { if (!cancelled) setError(err instanceof Error ? err.message : 'Failed to fetch persons'); }).finally(() => { setLoading(false); });
-    })();
+    if (!treeId) { setPersons([]); setLoading(false); return; }
+    // Persons for this tree are already in the store (e.g. coming from the tree page).
+    if (useTreeStore.getState().personsKey === cacheKey) { setLoading(false); return; }
+    setLoading(true);
+    setError(null);
+    getTreePersons(treeId)
+      .then((data) => { if (!cancelled) setPersons(data, cacheKey); })
+      .catch((err) => { if (!cancelled) setError(err instanceof Error ? err.message : 'Failed to fetch persons'); })
+      .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [treeId, setPersons]);
+  }, [treeId, cacheKey, setPersons]);
 
   const create = async (data: PersonSchemaFormData): Promise<string | null> => {
     if (!treeId) return null;
