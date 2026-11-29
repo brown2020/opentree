@@ -7,12 +7,17 @@ import Image from 'next/image';
 import { Button } from '@/components/ui/Button';
 import { isRenderableImageUrl } from '@/lib/utils/imageUrl';
 import { format } from 'date-fns';
+import { displayGedcomDateString } from '@/lib/gedcom/date';
 
 export function PersonDetailHeader({ ctx }: { ctx: UiCtx }) {
   const {
     treeId, tree, person, personId, displayPerson, birthDate, deathDate, computedAge,
-    genderColor, initials, tabs, activeTab, setActiveTab, setRelModalOpen,
+    genderColor, initials, tabs, activeTab, setActiveTab, setRelModalOpen, genealogy,
   } = ctx;
+  const showDate = (date: Date, text?: string | null) =>
+    text ? displayGedcomDateString(text) : format(date, 'MMMM d, yyyy');
+  const altNames: string[] = displayPerson.altNames ?? [];
+  const tags: string[] = genealogy?.tags ?? [];
   return (
     <>
       {/* Breadcrumb */}
@@ -74,13 +79,13 @@ export function PersonDetailHeader({ ctx }: { ctx: UiCtx }) {
             {birthDate && (
               <span className="flex items-center gap-1.5">
                 <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
-                Born {format(birthDate, 'MMMM d, yyyy')}
+                Born {showDate(birthDate, displayPerson.birthDateText)}
               </span>
             )}
             {!person.isLiving && deathDate && (
               <span className="flex items-center gap-1.5">
                 <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
-                Died {format(deathDate, 'MMMM d, yyyy')}
+                Died {showDate(deathDate, displayPerson.deathDateText)}
               </span>
             )}
             {computedAge !== null && (
@@ -89,6 +94,16 @@ export function PersonDetailHeader({ ctx }: { ctx: UiCtx }) {
               </span>
             )}
           </div>
+          {(altNames.length > 0 || tags.length > 0) && (
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
+              {altNames.length > 0 && <span>Also known as {altNames.join(', ')}</span>}
+              {tags.map((tag) => (
+                <span key={tag} className="rounded-full bg-violet-100 px-2 py-0.5 text-xs font-medium text-violet-700 dark:bg-violet-900/30 dark:text-violet-300">
+                  {tag}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="flex gap-2">

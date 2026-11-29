@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import { usePersonDetails, usePersons } from '@/lib/hooks/usePerson';
 import { useRelationships } from '@/lib/hooks/useRelationships';
@@ -11,6 +11,10 @@ import { useTreePrivacy } from '@/lib/hooks/useTreePrivacy';
 import { usePersonRelations } from '@/lib/hooks/usePersonRelations';
 import { usePersonDetailActions } from '@/lib/hooks/usePersonDetailActions';
 import { buildPersonDetailCtx } from '@/lib/hooks/buildPersonDetailCtx';
+import { usePersonGenealogy } from '@/lib/hooks/usePersonGenealogy';
+import { useTimeline } from '@/lib/hooks/useTimeline';
+import { buildFamilyIndex } from '@/lib/tree/familyIndex';
+import { buildLifeEvents, collectSources } from '@/lib/person/lifeEvents';
 
 type PersonTab = 'overview' | 'photos' | 'documents' | 'timeline';
 
@@ -30,7 +34,23 @@ export function usePersonDetailModel() {
   const { relationships, add: addRel, refetch: refetchRels } = useRelationships(treeId);
   const { tree } = useTreeDetails(treeId);
   const { members } = useMembers(treeId);
-  const { canViewFullPerson, getDisplayPerson } = useTreePrivacy(tree, members);
+  const { canViewFullPerson, getDisplayPerson, getDisplayPersons, getLifespanLabel } = useTreePrivacy(tree, members);
+  const displayPersons = useMemo(() => getDisplayPersons(persons), [persons, getDisplayPersons]);
+  const familyIndex = useMemo(
+    () => buildFamilyIndex(displayPersons, relationships),
+    [displayPersons, relationships]
+  );
+  const canSeeDetail = !!person && canViewFullPerson(person);
+  const { genealogy, loading: genealogyLoading } = usePersonGenealogy(treeId, personId, canSeeDetail);
+  const { events: manualEvents } = useTimeline(canSeeDetail ? treeId : null, personId);
+  const lifeEvents = useMemo(
+    () =>
+      person && canSeeDetail
+        ? buildLifeEvents({ person, genealogy, index: familyIndex, manualEvents, canView: canViewFullPerson })
+        : [],
+    [person, canSeeDetail, genealogy, familyIndex, manualEvents, canViewFullPerson]
+  );
+  const sourceGroups = useMemo(() => collectSources(genealogy, lifeEvents), [genealogy, lifeEvents]);
   const { related, marriageDates } = usePersonRelations(person, persons, relationships);
   const actions = usePersonDetailActions({
     treeId, personId, person, addRel, refetchPersons, refetchRels,
@@ -61,6 +81,12 @@ export function usePersonDetailModel() {
     activeTab,
     persons,
     relationships,
+    familyIndex,
+    genealogy,
+    genealogyLoading,
+    lifeEvents,
+    sourceGroups,
+    getLifespanLabel,
     ...actions,
   });
 

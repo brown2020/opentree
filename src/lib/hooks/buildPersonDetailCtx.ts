@@ -1,7 +1,9 @@
 import type { PersonSchemaFormData } from '@/lib/utils/validation';
 import { differenceInYears } from 'date-fns';
 import { timestampToDate } from '@/lib/firebase/firestore';
-import type { Person, Relationship, Tree } from '@/lib/types';
+import type { Person, PersonGenealogy, Relationship, Tree } from '@/lib/types';
+import type { FamilyIndex } from '@/lib/tree/familyIndex';
+import type { LifeEvent, SourceGroup } from '@/lib/person/lifeEvents';
 
 type PersonTab = 'overview' | 'photos' | 'documents' | 'timeline';
 
@@ -66,6 +68,12 @@ export function buildPersonDetailCtx(input: {
   isAddingRel: boolean;
   handleQuickAdd: (data: PersonSchemaFormData) => Promise<void>;
   handleAddRelationship: (type: import('@/lib/types').RelationshipType, a: string, b: string) => Promise<void>;
+  familyIndex: FamilyIndex;
+  genealogy: PersonGenealogy | null;
+  genealogyLoading: boolean;
+  lifeEvents: LifeEvent[];
+  sourceGroups: SourceGroup[];
+  getLifespanLabel: (person: Person) => string;
 }) {
   const { person, displayPerson, related, showFullDetails } = input;
   const birthDate = timestampToDate(displayPerson.birthDate);
