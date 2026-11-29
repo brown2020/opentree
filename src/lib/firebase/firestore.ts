@@ -14,7 +14,13 @@ import {
   Timestamp,
   writeBatch,
   deleteField,
+  documentId,
+  getCountFromServer,
+  limit,
+  startAfter,
   type DocumentReference,
+  type Query,
+  type QueryDocumentSnapshot,
 } from 'firebase/firestore';
 import { db } from './config';
 import {
@@ -34,6 +40,27 @@ import type { TreeSchemaFormData, PersonSchemaFormData } from '@/lib/utils/valid
 
 // Firestore batches are limited to 500 operations
 const BATCH_LIMIT = 500;
+
+const READ_PAGE = 500;
+
+/**
+ * Read every document matching a query in pages ordered by document id.
+ * Large single responses (thousands of documents) can overwhelm the browser
+ * transport, notably on the emulator; pages keep each response small.
+ */
+export async function getAllDocs(base: Query): Promise<QueryDocumentSnapshot[]> {
+  const docs: QueryDocumentSnapshot[] = [];
+  let cursor: QueryDocumentSnapshot | null = null;
+  for (;;) {
+    const page: Query = cursor
+      ? query(base, orderBy(documentId()), startAfter(cursor), limit(READ_PAGE))
+      : query(base, orderBy(documentId()), limit(READ_PAGE));
+    const snapshot = await getDocs(page);
+    docs.push(...snapshot.docs);
+    if (snapshot.docs.length < READ_PAGE) return docs;
+    cursor = snapshot.docs[snapshot.docs.length - 1];
+  }
+}
 
 /**
  * Delete an array of document references in chunked batches of 500.
@@ -297,11 +324,11 @@ async function readTreeProfiles(
   treeId: string
 ): Promise<Map<string, Record<string, unknown>> | null> {
   try {
-    const snapshot = await getDocs(
+    const docs = await getAllDocs(
       query(collectionGroup(db, 'restricted'), where('treeId', '==', treeId))
     );
     const profiles = new Map<string, Record<string, unknown>>();
-    for (const d of snapshot.docs) {
+    for (const d of docs) {
       const personId = d.ref.parent.parent?.id;
       if (personId && d.id === RESTRICTED_PROFILE_ID) {
         profiles.set(personId, d.data() as Record<string, unknown>);
@@ -348,11 +375,11 @@ async function backfillProfileTreeIds(treeId: string, personIds: string[]): Prom
 }
 
 export async function getTreePersons(treeId: string): Promise<Person[]> {
-  const [snapshot, bulkProfiles] = await Promise.all([
-    getDocs(collection(db, 'trees', treeId, 'persons')),
+  const [personDocs, bulkProfiles] = await Promise.all([
+    getAllDocs(collection(db, 'trees', treeId, 'persons')),
     readTreeProfiles(treeId),
   ]);
-  const docs = snapshot.docs.map((d) => ({
+  const docs = personDocs.map((d) => ({
     id: d.id,
     data: () => d.data() as Record<string, unknown>,
   }));
@@ -372,8 +399,14 @@ export async function getTreePersons(treeId: string): Promise<Person[]> {
 }
 
 export async function getTreePersonCount(treeId: string): Promise<number> {
-  const snapshot = await getDocs(collection(db, 'trees', treeId, 'persons'));
-  return snapshot.size;
+  const persons = collection(db, 'trees', treeId, 'persons');
+  try {
+    return (await getCountFromServer(persons)).data().count;
+  } catch (err) {
+    // Count queries need list access to every document; viewers fall back to a full read.
+    if (!isPermissionDenied(err)) throw err;
+    return (await getAllDocs(persons)).length;
+  }
 }
 
 export async function updatePerson(

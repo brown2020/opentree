@@ -10,7 +10,7 @@ import {
   Timestamp,
 } from 'firebase/firestore';
 import { db } from './config';
-import { batchDeleteDocs } from './firestore';
+import { batchDeleteDocs, getAllDocs } from './firestore';
 import type { Relationship, RelationshipType } from '@/lib/types';
 
 /**
@@ -19,12 +19,8 @@ import type { Relationship, RelationshipType } from '@/lib/types';
 export async function getTreeRelationships(
   treeId: string
 ): Promise<Relationship[]> {
-  const snapshot = await getDocs(
-    collection(db, 'trees', treeId, 'relationships')
-  );
-  return snapshot.docs.map(
-    (d) => ({ id: d.id, ...d.data() }) as Relationship
-  );
+  const docs = await getAllDocs(collection(db, 'trees', treeId, 'relationships'));
+  return docs.map((d) => ({ id: d.id, ...d.data() }) as Relationship);
 }
 
 /**
