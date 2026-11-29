@@ -13,6 +13,9 @@ interface Props {
   tree: Tree;
   treeId: string;
   displayPersons: Person[];
+  /** Everyone in the tree (for search), when displayPersons is a nearby subset. */
+  searchPersons?: Person[];
+  totalPersons?: number;
   relationships: Relationship[];
   selectedPersonId: string | null;
   selectedPerson: Person | null;
@@ -27,7 +30,7 @@ interface Props {
 
 export function PublicTreeContent(props: Props) {
   const {
-    tree, treeId, displayPersons, relationships, selectedPersonId, selectedPerson,
+    tree, treeId, displayPersons, searchPersons, totalPersons, relationships, selectedPersonId, selectedPerson,
     viewMode, effectiveRoot, setViewMode, setSelectedPersonId, setRootPersonId,
     handleSearchSelect, getLifespanLabel,
   } = props;
@@ -67,7 +70,7 @@ export function PublicTreeContent(props: Props) {
         <div className="flex items-center gap-3">
           <div className="w-48 lg:w-64">
             <TreeSearch
-              persons={displayPersons}
+              persons={searchPersons ?? displayPersons}
               onSelectPerson={handleSearchSelect}
               getLifespanLabel={getLifespanLabel}
             />
@@ -102,6 +105,11 @@ export function PublicTreeContent(props: Props) {
 
       <div className="flex flex-1 gap-4 overflow-hidden">
         <div className="flex-1 overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800">
+          {totalPersons !== undefined && totalPersons > displayPersons.length && (
+            <p className="border-b border-gray-200 px-4 py-2 text-xs text-gray-500 dark:border-gray-700 dark:text-gray-400">
+              Showing the {displayPersons.length} people nearest the selected person out of {totalPersons.toLocaleString()}. Search to jump anywhere in the tree.
+            </p>
+          )}
           {displayPersons.length === 0 ? (
             <div className="flex h-full items-center justify-center p-12 text-sm text-gray-500 dark:text-gray-400">
               This tree has no people yet.

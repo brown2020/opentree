@@ -8,6 +8,7 @@ import { useRelationships } from '@/lib/hooks/useRelationships';
 import { useTreeStore } from '@/lib/stores/treeStore';
 import { useTreePrivacy } from '@/lib/hooks/useTreePrivacy';
 import { PublicTreeContent } from '@/components/tree/PublicTreeContent';
+import { buildFamilyIndex, neighborhood } from '@/lib/tree/familyIndex';
 import {
   PublicTreeLoading,
   PublicTreeNotFound,
@@ -15,6 +16,8 @@ import {
 } from '@/components/tree/PublicTreeStatus';
 
 type ViewMode = 'tree' | 'list';
+
+const PUBLIC_VIEW_LIMIT = 300;
 
 export default function PublicTreePage() {
   const params = useParams();
@@ -35,6 +38,14 @@ export default function PublicTreePage() {
   );
 
   const effectiveRoot = rootPersonId || tree?.rootPersonId || null;
+  // Large trees show the people nearest the home person, like the owner's connected view.
+  const visiblePersons = useMemo(() => {
+    if (displayPersons.length <= PUBLIC_VIEW_LIMIT) return displayPersons;
+    const index = buildFamilyIndex(displayPersons, relationships);
+    const root = effectiveRoot && index.byId.has(effectiveRoot) ? effectiveRoot : displayPersons[0].id;
+    const keep = neighborhood(index, root, PUBLIC_VIEW_LIMIT);
+    return displayPersons.filter((p) => keep.has(p.id));
+  }, [displayPersons, relationships, effectiveRoot]);
   const selectedPerson = selectedPersonId
     ? displayPersons.find((p) => p.id === selectedPersonId) ?? null
     : null;
@@ -52,7 +63,9 @@ export default function PublicTreePage() {
     <PublicTreeContent
       tree={tree}
       treeId={treeId}
-      displayPersons={displayPersons}
+      displayPersons={visiblePersons}
+      totalPersons={displayPersons.length}
+      searchPersons={displayPersons}
       relationships={relationships}
       selectedPersonId={selectedPersonId}
       selectedPerson={selectedPerson}

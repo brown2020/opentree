@@ -120,7 +120,7 @@ export function TreePageMain({ ctx }: { ctx: UiCtx }) {
               </Button>
               <Button
                 variant="outline"
-                onClick={() => setSettingsOpen(true)}
+                onClick={() => setSettingsOpen('gedcom')}
               >
                 Import GEDCOM
               </Button>

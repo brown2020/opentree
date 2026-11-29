@@ -69,8 +69,8 @@ export async function commitGedcomImport(opts: {
   plan: ImportPlan;
   user: { uid: string; displayName: string | null } | null | undefined;
   onProgress?: (progress: ImportProgress) => void;
-  refetchPersons?: () => void;
-  refetchRels?: () => void;
+  refetchPersons?: () => void | Promise<void>;
+  refetchRels?: () => void | Promise<void>;
 }): Promise<ImportResult> {
   const { treeId, plan, user, onProgress } = opts;
   const personsCol = collection(db, 'trees', treeId, 'persons');
@@ -196,8 +196,8 @@ export async function commitGedcomImport(opts: {
     onProgress?.({ written, total, phase: ops[written]?.phase ?? 'done' });
   }
 
-  opts.refetchPersons?.();
-  opts.refetchRels?.();
+  // Reload before resolving so the tree is populated when the import dialog closes.
+  await Promise.all([opts.refetchPersons?.(), opts.refetchRels?.()]);
 
   if (user) {
     await logTreeActivity(

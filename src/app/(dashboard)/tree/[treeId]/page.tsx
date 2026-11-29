@@ -11,7 +11,7 @@ import { useTreeStore } from '@/lib/stores/treeStore';
 import { updateTree } from '@/lib/firebase/firestore';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { commitGedcomImport, type ImportProgress } from '@/lib/tree/commitGedcomImport';
-import type { ImportPlan } from '@/lib/gedcom/importPlan';
+import { suggestHomePerson, type ImportPlan } from '@/lib/gedcom/importPlan';
 import { TreePageHeader } from '@/components/tree/TreePageHeader';
 import { TreePageMain } from '@/components/tree/TreePageMain';
 import { TreePageModals } from '@/components/tree/TreePageModals';
@@ -67,7 +67,8 @@ export default function TreePage() {
   const [relModalOpen, setRelModalOpen] = useState(false);
   const [relPerson, setRelPerson] = useState<Person | null>(null);
   const [isAddingRel, setIsAddingRel] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  /** `'gedcom'` opens settings on the Import / Export tab. */
+  const [settingsOpen, setSettingsOpen] = useState<boolean | 'gedcom'>(false);
   const [calcOpen, setCalcOpen] = useState(false);
   const [rootPersonId, setRootPersonId] = useState<string | null>(null);
   const [activityOpen, setActivityOpen] = useState(false);
@@ -200,10 +201,9 @@ export default function TreePage() {
         refetchPersons,
         refetchRels,
       });
-      if (!effectiveRoot && plan.persons[0]) {
-        const firstId = personIds.get(plan.persons[0].key);
-        if (firstId) await handleChangeRoot(firstId);
-      }
+      const home = suggestHomePerson(plan);
+      const homeId = home ? personIds.get(home) : undefined;
+      if (!effectiveRoot && homeId) await handleChangeRoot(homeId);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to import GEDCOM file';
       setImportError(msg);

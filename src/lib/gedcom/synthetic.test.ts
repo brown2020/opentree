@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { generateSyntheticGedcom } from './synthetic';
 import { parseGedcomDocument } from './parser';
-import { buildImportPlan } from './importPlan';
+import { buildImportPlan, suggestHomePerson } from './importPlan';
 
 const CURRENT_YEAR = 2026;
 
@@ -78,5 +78,16 @@ describe('synthetic Ancestry-sized GEDCOM import', () => {
       for (const k of [rel.person1Key, rel.person2Key]) spouseCount.set(k, (spouseCount.get(k) ?? 0) + 1);
     }
     expect([...spouseCount.values()].filter((n) => n > 1).length).toBeGreaterThanOrEqual(synthetic.multiSpousePeople);
+  });
+
+  it('suggests a home person with deep ancestry for the initial charts', () => {
+    const plan = buildImportPlan(parseGedcomDocument(synthetic.text), new Date(CURRENT_YEAR, 10, 29));
+    const home = suggestHomePerson(plan)!;
+    const parents = new Map<string, string[]>();
+    for (const r of plan.relationships) {
+      if (r.type === 'parent-child') parents.set(r.person2Key, [...(parents.get(r.person2Key) ?? []), r.person1Key]);
+    }
+    const depth = (k: string): number => 1 + Math.max(0, ...(parents.get(k) ?? []).map(depth));
+    expect(depth(home)).toBeGreaterThanOrEqual(8);
   });
 });

@@ -439,3 +439,39 @@ export function buildImportPlan(doc: GedcomDocument, now: Date = new Date()): Im
     customTags: doc.customTags,
   };
 }
+
+/**
+ * A good default home person after import: the person with the deepest known
+ * ancestry (preferring deceased people, so charts open on visible data).
+ */
+export function suggestHomePerson(plan: Pick<ImportPlan, 'persons' | 'relationships'>): string | null {
+  const parents = new Map<string, string[]>();
+  for (const r of plan.relationships) {
+    if (r.type === 'parent-child' && !r.pedigree) {
+      parents.set(r.person2Key, [...(parents.get(r.person2Key) ?? []), r.person1Key]);
+    }
+  }
+  const depth = new Map<string, number>();
+  const visiting = new Set<string>();
+  const depthOf = (key: string): number => {
+    const known = depth.get(key);
+    if (known !== undefined) return known;
+    if (visiting.has(key)) return 0;
+    visiting.add(key);
+    let best = 0;
+    for (const p of parents.get(key) ?? []) best = Math.max(best, depthOf(p));
+    visiting.delete(key);
+    depth.set(key, best + 1);
+    return best + 1;
+  };
+  let bestKey: string | null = null;
+  let bestScore = -1;
+  for (const p of plan.persons) {
+    const score = depthOf(p.key) * 2 + (p.isLiving ? 0 : 1);
+    if (score > bestScore) {
+      bestScore = score;
+      bestKey = p.key;
+    }
+  }
+  return bestKey;
+}

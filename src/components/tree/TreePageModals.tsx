@@ -114,7 +114,9 @@ export function TreePageModals({ ctx }: { ctx: UiCtx }) {
       )}
 
       <TreeSettingsModal
-        isOpen={settingsOpen}
+        key={String(settingsOpen)}
+        isOpen={!!settingsOpen}
+        initialTab={settingsOpen === 'gedcom' ? 'gedcom' : undefined}
         onClose={() => setSettingsOpen(false)}
         tree={tree}
         persons={persons}

@@ -40,6 +40,7 @@ interface TreeSettingsModalProps {
     onProgress: (progress: ImportProgress) => void
   ) => Promise<void>;
   isOwner: boolean;
+  initialTab?: SettingsTab;
 }
 
 export function TreeSettingsModal({
@@ -57,9 +58,10 @@ export function TreeSettingsModal({
   onUpdateMemberRole,
   onCommitGedcomImport,
   isOwner,
+  initialTab,
 }: TreeSettingsModalProps) {
   const { user } = useAuth();
-  const [tab, setTab] = useState<SettingsTab>('general');
+  const [tab, setTab] = useState<SettingsTab>(initialTab ?? 'general');
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRole, setInviteRole] = useState<MemberRole>('viewer');
   const [inviteError, setInviteError] = useState('');

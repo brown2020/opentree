@@ -23,6 +23,7 @@ import { createTree, updateTree } from '../src/lib/firebase/firestore';
 import { parseGedcomForImport } from '../src/lib/utils/gedcomImport';
 import { commitGedcomImport } from '../src/lib/tree/commitGedcomImport';
 import { generateSyntheticGedcom } from '../src/lib/gedcom/synthetic';
+import { suggestHomePerson } from '../src/lib/gedcom/importPlan';
 
 const AUTH_HOST = `http://${process.env.NEXT_PUBLIC_FIREBASE_EMULATOR_HOST || '127.0.0.1'}:9099`;
 const PROJECT = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID!;
@@ -89,25 +90,10 @@ async function main() {
   });
   console.log(`Imported in ${((Date.now() - started) / 1000).toFixed(1)}s`);
 
-  // Root the tree on the person with the deepest known ancestry.
-  const parents = new Map<string, string[]>();
-  for (const r of plan.relationships) {
-    if (r.type === 'parent-child') parents.set(r.person2Key, [...(parents.get(r.person2Key) ?? []), r.person1Key]);
-  }
-  const depthMemo = new Map<string, number>();
-  const depth = (key: string, seen = new Set<string>()): number => {
-    if (depthMemo.has(key)) return depthMemo.get(key)!;
-    if (seen.has(key)) return 0;
-    seen.add(key);
-    const d = 1 + Math.max(0, ...(parents.get(key) ?? []).map((p) => depth(p, seen)));
-    depthMemo.set(key, d);
-    return d;
-  };
-  const root = [...plan.persons]
-    .filter((p) => !p.isLiving)
-    .sort((a, b) => depth(b.key) - depth(a.key))[0] ?? plan.persons[0];
-  await updateTree(treeId, { rootPersonId: personIds.get(root.key)! });
-  console.log(`Root person: ${root.firstName} ${root.lastName} (${depth(root.key)} generations)`);
+  const homeKey = suggestHomePerson(plan) ?? plan.persons[0].key;
+  const home = plan.persons.find((p) => p.key === homeKey)!;
+  await updateTree(treeId, { rootPersonId: personIds.get(homeKey)! });
+  console.log(`Home person: ${home.firstName} ${home.lastName}`);
 
   await setDoc(doc(db, 'trees', treeId, 'members', viewer.uid), {
     userId: viewer.uid,
