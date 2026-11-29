@@ -232,13 +232,27 @@ service cloud.firestore {
           && request.resource.data.type in ['parent-child', 'spouse']
           && request.resource.data.person1Id is string
           && request.resource.data.person2Id is string
-          && request.resource.data.person1Id != request.resource.data.person2Id;
+          && request.resource.data.person1Id != request.resource.data.person2Id
+          && validPedigree(request.resource.data);
 
         allow update: if isAuthenticated()
           && canEditTree(treeId)
           && request.resource.data.type == resource.data.type
           && request.resource.data.person1Id == resource.data.person1Id
-          && request.resource.data.person2Id == resource.data.person2Id;
+          && request.resource.data.person2Id == resource.data.person2Id
+          && validPedigree(request.resource.data);
+
+        allow delete: if isAuthenticated() && canEditTree(treeId);
+      }
+
+      // ── Sources subcollection (GEDCOM SOUR records) ───────────
+      // Titles of record collections, not personal data; citations live on people.
+      match /sources/{sourceId} {
+        allow read: if canAccessTree(treeId);
+
+        allow create, update: if isAuthenticated()
+          && canEditTree(treeId)
+          && validSource(request.resource.data);
 
         allow delete: if isAuthenticated() && canEditTree(treeId);
       }
@@ -281,18 +295,21 @@ service cloud.firestore {
           );
         allow delete: if isAuthenticated() && canEditTree(treeId);
 
+        // profile: vital facts. genealogy: full facts, names, notes, citations, media links.
         match /restricted/{docId} {
-          allow get: if docId == 'profile' && canReadPersonContent(treeId, personId);
+          allow get: if docId in ['profile', 'genealogy'] && canReadPersonContent(treeId, personId);
           allow list: if false;
 
           allow create, update: if isAuthenticated()
             && canEditTree(treeId)
-            && docId == 'profile'
-            && validRestrictedProfile(request.resource.data);
+            && (
+              (docId == 'profile' && validRestrictedProfile(request.resource.data))
+              || (docId == 'genealogy' && validGenealogy(request.resource.data))
+            );
 
           allow delete: if isAuthenticated()
             && canEditTree(treeId)
-            && docId == 'profile';
+            && docId in ['profile', 'genealogy'];
         }
 
         // ── Photos ────────────────────────────────────────────
@@ -409,6 +426,7 @@ service cloud.firestore {
       return isTreeOwner(treeId) || isTreeMember(treeId);
     }
 
+    // Living-person details: tree owner and editors only (viewers and guests see names).
     function canViewSensitive(treeId) {
       let tree = get(/databases/$(database)/documents/trees/$(treeId)).data;
       return isAuthenticated() && (
@@ -416,7 +434,7 @@ service cloud.firestore {
         || (
           tree.memberIds is list
           && request.auth.uid in tree.memberIds
-          && (tree.isPublic != true || hasEditorRole(treeId))
+          && hasEditorRole(treeId)
         )
       );
     }
@@ -465,11 +483,59 @@ service cloud.firestore {
         || data[key] is timestamp;
     }
 
+    function optionalStringList(data, key, maxItems) {
+      return !data.keys().hasAny([key])
+        || data[key] == null
+        || (data[key] is list && data[key].size() <= maxItems);
+    }
+
+    function validPedigree(data) {
+      return !data.keys().hasAny(['pedigree'])
+        || data.pedigree in ['birth', 'adopted', 'step', 'foster', 'sealing', 'guardian', 'unknown'];
+    }
+
+    function validGenealogy(data) {
+      return data.keys().hasOnly([
+          'gedcomId', 'names', 'facts', 'notes', 'citations', 'media', 'tags', 'extra', 'updatedAt'
+        ])
+        && optionalString(data, 'gedcomId', 100)
+        && optionalStringList(data, 'names', 100)
+        && optionalStringList(data, 'facts', 3000)
+        && optionalStringList(data, 'notes', 500)
+        && optionalStringList(data, 'citations', 3000)
+        && optionalStringList(data, 'media', 1000)
+        && optionalStringList(data, 'tags', 100)
+        && optionalStringList(data, 'extra', 100);
+    }
+
+    function validSource(data) {
+      return data.keys().hasOnly([
+          'title', 'author', 'publication', 'abbreviation', 'repository', 'callNumber',
+          'text', 'notes', 'apid', 'gedcomId', 'media', 'extra', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 500
+        && optionalString(data, 'author', 1000)
+        && optionalString(data, 'publication', 2000)
+        && optionalString(data, 'repository', 500)
+        && optionalString(data, 'text', 20000)
+        && optionalString(data, 'apid', 200)
+        && optionalStringList(data, 'notes', 100)
+        && optionalStringList(data, 'media', 200)
+        && optionalStringList(data, 'extra', 100);
+    }
+
     function validRestrictedProfile(data) {
       return data.keys().hasOnly([
           'middleName', 'maidenName', 'birthDate', 'birthPlace',
-          'deathDate', 'deathPlace', 'bio', 'profilePhotoUrl', 'updatedAt'
+          'deathDate', 'deathPlace', 'bio', 'profilePhotoUrl', 'updatedAt',
+          'birthDateText', 'deathDateText', 'places', 'altNames'
         ])
+        && optionalString(data, 'birthDateText', 100)
+        && optionalString(data, 'deathDateText', 100)
+        && optionalStringList(data, 'places', 50)
+        && optionalStringList(data, 'altNames', 20)
         && optionalString(data, 'middleName', 100)
         && optionalString(data, 'maidenName', 100)
         && optionalString(data, 'birthPlace', 200)

@@ -5,6 +5,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import type { GedcomImportSummary } from '@/lib/utils/gedcomImport';
 import type { GedcomDuplicateMatch } from '@/lib/utils/duplicatePerson';
+import type { ImportProgress } from '@/lib/tree/commitGedcomImport';
 
 interface GedcomImportPreviewModalProps {
   isOpen: boolean;
@@ -16,7 +17,28 @@ interface GedcomImportPreviewModalProps {
   treeId: string;
   duplicateMatches?: GedcomDuplicateMatch[];
   loading?: boolean;
+  progress?: ImportProgress | null;
   error?: string | null;
+}
+
+const PHASE_LABEL: Record<ImportProgress['phase'], string> = {
+  sources: 'Saving sources',
+  people: 'Saving people',
+  relationships: 'Linking families',
+  done: 'Finishing',
+};
+
+function Stat({ label, value }: { label: string; value: number }) {
+  return (
+    <div>
+      <dt className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">
+        {label}
+      </dt>
+      <dd className="mt-0.5 text-lg font-semibold text-gray-900 dark:text-gray-100">
+        {value.toLocaleString()}
+      </dd>
+    </div>
+  );
 }
 
 export function GedcomImportPreviewModal({
@@ -29,24 +51,29 @@ export function GedcomImportPreviewModal({
   treeId,
   duplicateMatches = [],
   loading = false,
+  progress = null,
   error = null,
 }: GedcomImportPreviewModalProps) {
   const isMerge = existingPersonCount > 0;
   const remainingNames = summary.personCount - summary.sampleNames.length;
+  const { stats } = summary;
+  const percent = progress && progress.total > 0
+    ? Math.round((progress.written / progress.total) * 100)
+    : 0;
 
   return (
     <Modal
       isOpen={isOpen}
       onClose={onClose}
       title="Import GEDCOM"
-      size="md"
+      size="lg"
       footer={
         <>
           <Button variant="outline" onClick={onClose} disabled={loading}>
             Cancel
           </Button>
           <Button onClick={onConfirm} loading={loading}>
-            Import
+            Import {summary.personCount.toLocaleString()} people
           </Button>
         </>
       }
@@ -56,26 +83,71 @@ export function GedcomImportPreviewModal({
           Review the contents of{' '}
           <span className="font-medium text-gray-900 dark:text-gray-100">{fileName}</span>{' '}
           before adding them to your tree.
+          {summary.sourceSystem && (
+            <span className="block text-xs text-gray-500 dark:text-gray-400">
+              Exported by {summary.sourceSystem}
+              {summary.treeName ? ` · ${summary.treeName}` : ''}
+            </span>
+          )}
         </p>
 
-        <dl className="grid grid-cols-2 gap-3 rounded-lg border border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-900/40">
-          <div>
-            <dt className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">
-              Persons
-            </dt>
-            <dd className="mt-1 text-2xl font-semibold text-gray-900 dark:text-gray-100">
-              {summary.personCount}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">
-              Families
-            </dt>
-            <dd className="mt-1 text-2xl font-semibold text-gray-900 dark:text-gray-100">
-              {summary.familyCount}
-            </dd>
-          </div>
+        <dl className="grid grid-cols-2 gap-3 rounded-lg border border-gray-200 bg-gray-50 p-4 sm:grid-cols-4 dark:border-gray-700 dark:bg-gray-900/40">
+          <Stat label="People" value={summary.personCount} />
+          <Stat label="Families" value={summary.familyCount} />
+          <Stat label="Facts" value={stats.facts} />
+          <Stat label="Sources" value={stats.sources} />
+          <Stat label="Citations" value={stats.citations} />
+          <Stat label="Notes" value={stats.notes} />
+          <Stat label="Media links" value={stats.mediaLinks} />
+          <Stat label="Living (private)" value={stats.living} />
         </dl>
+
+        <ul className="space-y-1 text-xs text-gray-500 dark:text-gray-400">
+          <li>
+            {stats.spouseLinks.toLocaleString()} marriages and {stats.parentLinks.toLocaleString()} parent links
+            {stats.nonBirthParentLinks > 0 && ` (${stats.nonBirthParentLinks} step, adopted, or foster)`}.
+          </li>
+          <li>
+            {stats.approximateDates.toLocaleString()} approximate dates and {stats.dateRanges.toLocaleString()} date ranges kept as written
+            {stats.unparsedDates > 0 && `; ${stats.unparsedDates} free-text dates kept as text`}.
+          </li>
+          {summary.customTags.length > 0 && (
+            <li>
+              Ancestry and vendor tags kept: {summary.customTags.slice(0, 6).map(([t, n]) => `${t} (${n})`).join(', ')}
+              {summary.customTags.length > 6 ? '…' : ''}
+            </li>
+          )}
+        </ul>
+
+        {summary.warnings.length > 0 && (
+          <details className="rounded-lg border border-gray-200 px-4 py-2 text-sm dark:border-gray-700">
+            <summary className="cursor-pointer text-gray-700 dark:text-gray-300">
+              {summary.warnings.length} warning{summary.warnings.length === 1 ? '' : 's'} (import can still continue)
+            </summary>
+            <ul className="mt-2 max-h-32 list-disc space-y-1 overflow-y-auto pl-5 text-xs text-gray-600 dark:text-gray-400">
+              {summary.warnings.slice(0, 100).map((w, i) => (
+                <li key={i}>{w}</li>
+              ))}
+            </ul>
+          </details>
+        )}
+
+        {loading && progress && (
+          <div aria-live="polite">
+            <div className="mb-1 flex justify-between text-xs text-gray-600 dark:text-gray-300">
+              <span>{PHASE_LABEL[progress.phase]}…</span>
+              <span>
+                {progress.written.toLocaleString()} / {progress.total.toLocaleString()} records ({percent}%)
+              </span>
+            </div>
+            <div className="h-2 overflow-hidden rounded-full bg-gray-200 dark:bg-gray-700">
+              <div className="h-full bg-emerald-600 transition-all" style={{ width: `${percent}%` }} />
+            </div>
+            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+              Keep this tab open until the import finishes.
+            </p>
+          </div>
+        )}
 
         {summary.sampleNames.length > 0 && (
           <div>

@@ -27,6 +27,7 @@ import { deletePersonFiles } from './storage';
 import { removePersonRelationships, deleteAllTreeRelationships } from './relationships';
 import { deleteAllTreeMembers, deleteAllTreeInvites } from './members';
 import { deleteAllTreeActivity } from './activity';
+import { deleteAllTreeSources, GENEALOGY_DOC_ID } from './genealogy';
 import type { Tree, Person } from '@/lib/types';
 import type { TreeSchemaFormData, PersonSchemaFormData } from '@/lib/utils/validation';
 
@@ -119,6 +120,7 @@ export async function deleteTree(
     deleteAllTreeMembers(treeId),
     deleteAllTreeInvites(treeId),
     deleteAllTreeActivity(treeId),
+    deleteAllTreeSources(treeId),
   ]);
 
   // Finally, delete the tree document itself
@@ -143,12 +145,15 @@ async function deletePersonAndSubcollections(
 ): Promise<void> {
   const personPath = `trees/${treeId}/persons/${personId}`;
 
-  // Delete nested subcollections
+  // Delete nested subcollections. Restricted docs cannot be listed, so delete them by id.
   await Promise.all([
     deleteSubcollectionDocs(personPath, 'photos'),
     deleteSubcollectionDocs(personPath, 'documents'),
     deleteSubcollectionDocs(personPath, 'events'),
-    deleteSubcollectionDocs(personPath, 'restricted'),
+    batchDeleteDocs([
+      restrictedProfileRef(treeId, personId),
+      doc(db, personPath, 'restricted', GENEALOGY_DOC_ID),
+    ]),
   ]);
 
   // Delete storage files for this person
@@ -319,11 +324,18 @@ export async function updatePerson(
   if (data.birthPlace !== undefined) restrictedUpdate.birthPlace = data.birthPlace || null;
   if (data.deathPlace !== undefined) restrictedUpdate.deathPlace = data.deathPlace || null;
   if (data.bio !== undefined) restrictedUpdate.bio = data.bio || null;
+  const existing =
+    data.birthDate !== undefined || data.deathDate !== undefined
+      ? await readRestrictedProfile(treeId, personId)
+      : null;
+  // A changed date replaces any imported approximate date text ("ABT 1850").
   if (data.birthDate !== undefined) {
     restrictedUpdate.birthDate = data.birthDate ? Timestamp.fromDate(data.birthDate) : null;
+    if (!sameDay(existing?.birthDate, data.birthDate)) restrictedUpdate.birthDateText = null;
   }
   if (data.deathDate !== undefined) {
     restrictedUpdate.deathDate = data.deathDate ? Timestamp.fromDate(data.deathDate) : null;
+    if (!sameDay(existing?.deathDate, data.deathDate)) restrictedUpdate.deathDateText = null;
   }
 
   const batch = writeBatch(db);
@@ -353,6 +365,16 @@ export async function deletePerson(
 
   await removePersonRelationships(treeId, personId);
   await deletePersonAndSubcollections(treeId, personId, tree.userId);
+}
+
+function sameDay(stored: unknown, next: Date | null | undefined): boolean {
+  const prev = stored instanceof Timestamp ? stored.toDate() : null;
+  if (!prev || !next) return !prev && !next;
+  return (
+    prev.getFullYear() === next.getFullYear() &&
+    prev.getMonth() === next.getMonth() &&
+    prev.getDate() === next.getDate()
+  );
 }
 
 // Helper to convert Firestore timestamp to Date

@@ -7,7 +7,6 @@ import {
   findGedcomImportDuplicates,
 } from './duplicatePerson';
 import type { Person } from '@/lib/types';
-import type { ParsedPerson } from '@/lib/utils/gedcom';
 
 const basePerson: Omit<Person, 'id'> = {
   firstName: 'John',
@@ -104,31 +103,9 @@ describe('findSimilarPersons', () => {
 describe('findGedcomImportDuplicates', () => {
   it('returns deduped matches against existing persons', () => {
     const existing: Person[] = [{ ...basePerson, id: 'existing-1' }];
-    const parsed: ParsedPerson[] = [
-      {
-        gedcomId: 'I1',
-        firstName: 'John',
-        lastName: 'Smith',
-        gender: 'male',
-        birthDate: new Date(1980, 0, 1),
-        birthPlace: null,
-        deathDate: null,
-        deathPlace: null,
-        isLiving: true,
-        bio: null,
-      },
-      {
-        gedcomId: 'I2',
-        firstName: 'John',
-        lastName: 'Smith',
-        gender: 'male',
-        birthDate: new Date(1980, 5, 1),
-        birthPlace: null,
-        deathDate: null,
-        deathPlace: null,
-        isLiving: true,
-        bio: null,
-      },
+    const parsed = [
+      { firstName: 'John', lastName: 'Smith', birthDate: new Date(1980, 0, 1) },
+      { firstName: 'John', lastName: 'Smith', birthDate: new Date(1980, 5, 1) },
     ];
 
     const matches = findGedcomImportDuplicates(parsed, existing);

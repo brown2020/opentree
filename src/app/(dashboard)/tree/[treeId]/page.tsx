@@ -9,9 +9,9 @@ import { useMembers } from '@/lib/hooks/useMembers';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { useTreeStore } from '@/lib/stores/treeStore';
 import { updateTree } from '@/lib/firebase/firestore';
-import type { ParsedFamily, ParsedPerson } from '@/lib/utils/gedcom';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { commitGedcomImport } from '@/lib/tree/commitGedcomImport';
+import { commitGedcomImport, type ImportProgress } from '@/lib/tree/commitGedcomImport';
+import type { ImportPlan } from '@/lib/gedcom/importPlan';
 import { TreePageHeader } from '@/components/tree/TreePageHeader';
 import { TreePageMain } from '@/components/tree/TreePageMain';
 import { TreePageModals } from '@/components/tree/TreePageModals';
@@ -146,20 +146,24 @@ export default function TreePage() {
     setRootPersonId(personId);
   };
 
-  const handleCommitGedcomImport = async (data: {
-    persons: ParsedPerson[];
-    families: ParsedFamily[];
-  }) => {
+  const handleCommitGedcomImport = async (
+    plan: ImportPlan,
+    onProgress: (progress: ImportProgress) => void
+  ) => {
     setImportError(null);
     try {
-      await commitGedcomImport({
+      const { personIds } = await commitGedcomImport({
         treeId,
-        persons: data.persons,
-        families: data.families,
+        plan,
         user,
+        onProgress,
         refetchPersons,
         refetchRels,
       });
+      if (!effectiveRoot && plan.persons[0]) {
+        const firstId = personIds.get(plan.persons[0].key);
+        if (firstId) await handleChangeRoot(firstId);
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to import GEDCOM file';
       setImportError(msg);

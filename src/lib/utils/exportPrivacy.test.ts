@@ -26,7 +26,13 @@ const living: Person = {
   updatedAt: Timestamp.now(),
 };
 
-const deceased: Person = { ...living, id: 'dead', isLiving: false, bio: 'public' };
+const deceased: Person = {
+  ...living,
+  id: 'dead',
+  isLiving: false,
+  deathDate: Timestamp.fromDate(new Date(2020, 0, 1)),
+  bio: 'public',
+};
 
 const members: Pick<TreeMember, 'userId' | 'accessLevel'>[] = [
   { userId: 'viewer-1', accessLevel: 'viewer' },

@@ -43,6 +43,10 @@ function asNullableString(value: unknown): string | null {
   return typeof value === 'string' ? value : null;
 }
 
+function asStringList(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
+}
+
 function asGender(value: unknown): Gender {
   return typeof value === 'string' && GENDERS.includes(value as Gender)
     ? (value as Gender)
@@ -72,6 +76,10 @@ export function toPerson(
       ? asNullableString(merged.profilePhotoUrl)
       : null,
     bio: asNullableString(merged.bio),
+    birthDateText: asNullableString(merged.birthDateText),
+    deathDateText: asNullableString(merged.deathDateText),
+    places: asStringList(merged.places),
+    altNames: asStringList(merged.altNames),
     createdAt: merged.createdAt as Timestamp,
     updatedAt: merged.updatedAt as Timestamp,
   };

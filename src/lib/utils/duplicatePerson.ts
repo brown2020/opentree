@@ -1,5 +1,4 @@
 import type { Person } from '@/lib/types';
-import type { ParsedPerson } from '@/lib/utils/gedcom';
 
 export interface SimilarPersonMatch {
   person: Person;
@@ -73,29 +72,38 @@ export function findSimilarPersons(
     }));
 }
 
+interface ImportCandidate {
+  firstName: string;
+  lastName: string;
+  birthDate: Date | null;
+}
+
 /** Match import records against existing tree persons (deduped by existing person id). */
 export function findGedcomImportDuplicates(
-  parsedPersons: ParsedPerson[],
+  candidates: ImportCandidate[],
   existingPersons: Person[]
 ): GedcomDuplicateMatch[] {
+  if (existingPersons.length === 0) return [];
+  const byName = new Map<string, Person[]>();
+  for (const person of existingPersons) {
+    const key = normalizePersonName(person.firstName, person.lastName);
+    byName.set(key, [...(byName.get(key) ?? []), person]);
+  }
+
   const seen = new Set<string>();
   const matches: GedcomDuplicateMatch[] = [];
 
-  for (const parsed of parsedPersons) {
-    const similar = findSimilarPersons(
-      parsed.firstName,
-      parsed.lastName,
-      parsed.birthDate,
-      existingPersons
-    );
-
-    for (const match of similar) {
-      if (seen.has(match.person.id)) continue;
-      seen.add(match.person.id);
+  for (const candidate of candidates) {
+    const sameName = byName.get(normalizePersonName(candidate.firstName, candidate.lastName));
+    if (!sameName) continue;
+    for (const person of sameName) {
+      if (seen.has(person.id)) continue;
+      if (!birthYearsCompatible(candidate.birthDate, personBirthDate(person))) continue;
+      seen.add(person.id);
       matches.push({
-        importName: `${parsed.firstName} ${parsed.lastName}`.trim(),
-        importBirthYear: getBirthYear(parsed.birthDate),
-        existingPerson: match.person,
+        importName: `${candidate.firstName} ${candidate.lastName}`.trim(),
+        importBirthYear: getBirthYear(candidate.birthDate),
+        existingPerson: person,
       });
     }
   }

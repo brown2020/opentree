@@ -11,8 +11,10 @@ import { Input } from '@/components/ui/Input';
 import type { Tree, TreeMember, TreeInvite, MemberRole, Person, Relationship } from '@/lib/types';
 import type { AddTreeMemberResult } from '@/lib/firebase/members';
 import { exportToGedcom, downloadGedcom } from '@/lib/utils/gedcom';
-import type { ParsedFamily, ParsedPerson } from '@/lib/utils/gedcom';
 import { parseGedcomForImport } from '@/lib/utils/gedcomImport';
+import type { ImportPlan } from '@/lib/gedcom/importPlan';
+import type { ImportProgress } from '@/lib/tree/commitGedcomImport';
+import { getGenealogyForPersons, getTreeSources } from '@/lib/firebase/genealogy';
 import { findGedcomImportDuplicates, type GedcomDuplicateMatch } from '@/lib/utils/duplicatePerson';
 import { exportTreeAsZip } from '@/lib/utils/exportZip';
 import { useAuth } from '@/lib/hooks/useAuth';
@@ -33,10 +35,10 @@ interface TreeSettingsModalProps {
   onRemoveMember: (userId: string) => Promise<boolean>;
   onRevokeInvite: (inviteId: string) => Promise<boolean>;
   onUpdateMemberRole: (userId: string, role: MemberRole) => Promise<boolean>;
-  onCommitGedcomImport: (data: {
-    persons: ParsedPerson[];
-    families: ParsedFamily[];
-  }) => Promise<void>;
+  onCommitGedcomImport: (
+    plan: ImportPlan,
+    onProgress: (progress: ImportProgress) => void
+  ) => Promise<void>;
   isOwner: boolean;
 }
 
@@ -69,11 +71,10 @@ export function TreeSettingsModal({
   const [importParseError, setImportParseError] = useState<string | null>(null);
   const [importPreviewOpen, setImportPreviewOpen] = useState(false);
   const [importPreviewFileName, setImportPreviewFileName] = useState('');
-  const [importPreviewData, setImportPreviewData] = useState<{
-    persons: ParsedPerson[];
-    families: ParsedFamily[];
-    summary: ReturnType<typeof parseGedcomForImport>['summary'];
-  } | null>(null);
+  const [importPreviewData, setImportPreviewData] = useState<ReturnType<
+    typeof parseGedcomForImport
+  > | null>(null);
+  const [importProgress, setImportProgress] = useState<ImportProgress | null>(null);
   const [importDuplicateMatches, setImportDuplicateMatches] = useState<
     GedcomDuplicateMatch[]
   >([]);
@@ -83,14 +84,24 @@ export function TreeSettingsModal({
   const [exportError, setExportError] = useState<string | null>(null);
   const [publicLinkCopied, setPublicLinkCopied] = useState(false);
 
-  const handleExport = useCallback(() => {
+  const loadExportDetail = useCallback(async () => {
+    const [genealogy, sources] = await Promise.all([
+      getGenealogyForPersons(tree.id, persons.map((p) => p.id)),
+      getTreeSources(tree.id).catch(() => []),
+    ]);
+    return { genealogy, sources };
+  }, [tree.id, persons]);
+
+  const handleExport = useCallback(async () => {
     setIsExporting(true);
     setExportError(null);
     try {
+      const detail = await loadExportDetail();
       const content = exportToGedcom(tree.name, persons, relationships, {
         tree,
         userId: user?.uid,
         members,
+        ...detail,
       });
       const filename = tree.name.replace(/[^a-zA-Z0-9]/g, '_').toLowerCase();
       downloadGedcom(content, `${filename}.ged`);
@@ -99,23 +110,25 @@ export function TreeSettingsModal({
     } finally {
       setIsExporting(false);
     }
-  }, [tree, persons, relationships, members, user]);
+  }, [tree, persons, relationships, members, user, loadExportDetail]);
 
   const handleExportZip = useCallback(async () => {
     setIsExportingZip(true);
     setExportError(null);
     try {
+      const detail = await loadExportDetail();
       await exportTreeAsZip(tree.id, tree.name, persons, relationships, {
         tree,
         userId: user?.uid,
         members,
+        ...detail,
       });
     } catch (err) {
       setExportError(err instanceof Error ? err.message : 'Failed to export ZIP');
     } finally {
       setIsExportingZip(false);
     }
-  }, [tree, persons, relationships, members, user]);
+  }, [tree, persons, relationships, members, user, loadExportDetail]);
 
   const handleImportFileSelect = useCallback(
     async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -134,7 +147,7 @@ export function TreeSettingsModal({
         setImportPreviewFileName(file.name);
         setImportPreviewData(parsed);
         setImportDuplicateMatches(
-          findGedcomImportDuplicates(parsed.persons, persons)
+          findGedcomImportDuplicates(parsed.plan.persons, persons)
         );
         setImportPreviewOpen(true);
       } catch (err) {
@@ -152,6 +165,7 @@ export function TreeSettingsModal({
     setImportPreviewFileName('');
     setImportCommitError(null);
     setImportDuplicateMatches([]);
+    setImportProgress(null);
   }, []);
 
   const handleCloseImportPreview = useCallback(() => {
@@ -166,10 +180,7 @@ export function TreeSettingsModal({
     setImportCommitError(null);
 
     try {
-      await onCommitGedcomImport({
-        persons: importPreviewData.persons,
-        families: importPreviewData.families,
-      });
+      await onCommitGedcomImport(importPreviewData.plan, setImportProgress);
       resetImportPreview();
       onClose();
     } catch (err) {
@@ -286,6 +297,7 @@ export function TreeSettingsModal({
           treeId={tree.id}
           duplicateMatches={importDuplicateMatches}
           loading={isImporting}
+          progress={importProgress}
           error={importCommitError}
         />
       )}

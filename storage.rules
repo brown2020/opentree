@@ -60,15 +60,12 @@ service firebase.storage {
         && firestore.get(/databases/(default)/documents/trees/$(treeId)/members/$(request.auth.uid)).data.accessLevel == 'editor';
     }
 
-    // Owner, public-tree editors, and every member of a private tree.
+    // Living-person media: tree owner and editors only.
     function canViewSensitive(treeId) {
       let tree = treeData(treeId);
       return request.auth.uid != null && (
         tree.userId == request.auth.uid
         || isEditor(treeId)
-        || (tree.isPublic != true
-            && tree.memberIds is list
-            && request.auth.uid in tree.memberIds)
       );
     }
 
