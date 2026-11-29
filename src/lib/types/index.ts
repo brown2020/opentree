@@ -4,6 +4,7 @@ export * from './relationship';
 export * from './event';
 export * from './media';
 export * from './activity';
+export * from './genealogy';
 
 export interface User {
   uid: string;

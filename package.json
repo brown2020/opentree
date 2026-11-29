@@ -8,7 +8,9 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "gedcom:synthetic": "tsx scripts/gedcom-synthetic.ts",
+    "gedcom:inspect": "tsx scripts/gedcom-inspect.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.2",
@@ -38,6 +40,7 @@
     "eslint": "^10.14.0",
     "eslint-config-next": "^16.4.5",
     "tailwindcss": "^4.3.4",
+    "tsx": "^4.23.15",
     "typescript": "^6.0.3",
     "vite": "^8.3.5",
     "vitest": "^5.1.0"
