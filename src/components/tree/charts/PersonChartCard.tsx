@@ -40,7 +40,7 @@ export function PersonChartCard({
   onSelect,
   onExpand,
 }: PersonChartCardProps) {
-  const name = `${person.firstName} ${person.lastName}`.trim();
+  const name = [person.firstName, person.middleName, person.lastName].filter(Boolean).join(' ');
   return (
     <g
       role="button"

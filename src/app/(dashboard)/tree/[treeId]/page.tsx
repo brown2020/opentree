@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo, useEffect } from 'react';
 import { useParams } from 'next/navigation';
 import { useTreeDetails } from '@/lib/hooks/useTree';
 import { usePersons } from '@/lib/hooks/usePerson';
@@ -73,6 +73,11 @@ export default function TreePage() {
   const [rootPersonId, setRootPersonId] = useState<string | null>(null);
   const [activityOpen, setActivityOpen] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
+
+  // A selection left over from another visit would open a stale person panel.
+  useEffect(() => {
+    setSelectedPersonId(null);
+  }, [treeId, setSelectedPersonId]);
 
   const isOwner = tree?.userId === user?.uid;
   const canEdit =

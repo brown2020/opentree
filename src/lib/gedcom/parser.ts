@@ -178,8 +178,18 @@ function pushPreserved(list: PreservedTag[], node: GedcomNode) {
 const ENTITIES: Record<string, string> = {
   amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', bull: '•', ndash: '–',
   mdash: '—', hellip: '…', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', aelig: 'æ',
-  AElig: 'Æ', eacute: 'é', egrave: 'è', ouml: 'ö', uuml: 'ü', auml: 'ä', copy: '©',
+  AElig: 'Æ', copy: '©',
 };
+
+// Latin letters with diacritics: &aring; &oslash; &eacute; &Uuml; &ccedil; …
+const MARKS: Record<string, string> = { grave: '\u0300', acute: '\u0301', circ: '\u0302', tilde: '\u0303', uml: '\u0308', ring: '\u030a', cedil: '\u0327' };
+for (const base of 'aeiouyAEIOUYncNC') {
+  for (const [name, mark] of Object.entries(MARKS)) {
+    const composed = (base + mark).normalize('NFC');
+    if (composed.length === 1) ENTITIES[`${base}${name}`] = composed;
+  }
+}
+Object.assign(ENTITIES, { oslash: 'ø', Oslash: 'Ø', szlig: 'ß', eth: 'ð', ETH: 'Ð', thorn: 'þ', THORN: 'Þ', oelig: 'œ', OElig: 'Œ', laquo: '«', raquo: '»', deg: '°', frac12: '½', sect: '§', para: '¶', middot: '·', times: '×', iexcl: '¡', iquest: '¿', reg: '®', trade: '™', euro: '€', pound: '£' });
 
 function decodeEntities(text: string): string {
   return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (match, code: string) => {
@@ -187,7 +197,7 @@ function decodeEntities(text: string): string {
       const n = code[1].toLowerCase() === 'x' ? parseInt(code.slice(2), 16) : Number(code.slice(1));
       return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : match;
     }
-    return ENTITIES[code] ?? ENTITIES[code.toLowerCase()] ?? match;
+    return ENTITIES[code] ?? match;
   });
 }
 

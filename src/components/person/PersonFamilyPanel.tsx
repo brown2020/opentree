@@ -35,7 +35,7 @@ function Row({ person, treeId, lifespan, badge }: { person: Person; treeId: stri
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-medium text-gray-900 dark:text-gray-100">
-            {person.firstName} {person.lastName}
+            {[person.firstName, person.middleName, person.lastName].filter(Boolean).join(' ')}
           </span>
           <span className="block text-xs text-gray-500 dark:text-gray-400">{lifespan}</span>
         </span>

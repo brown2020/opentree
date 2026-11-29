@@ -4,6 +4,9 @@ import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { format } from 'date-fns';
 import type { Person } from '@/lib/types';
 import { timestampToDate } from '@/lib/firebase/firestore';
+import { prepareSearch, searchPeople } from '@/lib/tree/search';
+
+const MAX_RESULTS = 50;
 
 interface TreeSearchProps {
   persons: Person[];
@@ -50,18 +53,12 @@ export function TreeSearch({ persons, onSelectPerson, getLifespanLabel }: TreeSe
   const containerRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
-  const results = useMemo(
-    () =>
-      query.trim()
-        ? persons.filter((p) => {
-            const q = query.toLowerCase();
-            const fullName = `${p.firstName} ${p.lastName}`.toLowerCase();
-            const maiden = p.maidenName?.toLowerCase() || '';
-            return fullName.includes(q) || maiden.includes(q);
-          })
-        : [],
-    [query, persons]
-  );
+  const prepared = useMemo(() => prepareSearch(persons), [persons]);
+  const results = useMemo(() => {
+    if (!query.trim()) return [];
+    const exact = searchPeople(prepared, { name: query });
+    return (exact.length > 0 ? exact : searchPeople(prepared, { name: query, soundsLike: true })).slice(0, MAX_RESULTS);
+  }, [query, prepared]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -165,7 +162,7 @@ export function TreeSearch({ persons, onSelectPerson, getLifespanLabel }: TreeSe
         <div className="absolute z-20 mt-1 w-full rounded-lg border border-gray-200 bg-white shadow-lg dark:border-gray-600 dark:bg-gray-700">
           <div ref={listRef} id="search-listbox" role="listbox" className="max-h-60 overflow-y-auto py-1">
             {results.map((person, idx) => {
-              const fullName = `${person.firstName} ${person.lastName}`;
+              const fullName = [person.firstName, person.middleName, person.lastName].filter(Boolean).join(' ');
               const years = getLifeYears(person, getLifespanLabel);
               return (
                 <button

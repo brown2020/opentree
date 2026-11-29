@@ -292,7 +292,7 @@ describe('Ancestry 2025 export structures', () => {
     '3 TYPE story',
     '2 TITL Ada’s story',
     '1 _DSCR https://example.com/memorial/1',
-    '1 _META <metadataxml><content><line>&lt;p&gt;Ada was born &amp;amp; raised&lt;br&gt;in Boston.&lt;/p&gt;</line></content></metadataxml>',
+    '1 _META <metadataxml><content><line>&lt;p&gt;Ada was born &amp;amp; raised&lt;br&gt;in Boston, near Bj&amp;oslash;rnstad &amp;Aring;s.&lt;/p&gt;</line></content></metadataxml>',
     '0 TRLR',
   ].join('\n');
   const doc = parseGedcomDocument(text);
@@ -325,7 +325,7 @@ describe('Ancestry 2025 export structures', () => {
       ancestryId: '00000000-0000-0000-0000-000000000001', primary: true,
     });
     expect(photo.file).toBeUndefined();
-    expect(story).toMatchObject({ type: 'story', description: 'https://example.com/memorial/1', text: 'Ada was born & raised\nin Boston.' });
+    expect(story).toMatchObject({ type: 'story', description: 'https://example.com/memorial/1', text: 'Ada was born & raised\nin Boston, near Bjørnstad Ås.' });
     expect(link).toMatchObject({ type: 'link', title: 'Obituary', file: 'https://example.com/obituary' });
   });
 
