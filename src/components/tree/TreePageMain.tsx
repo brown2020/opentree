@@ -7,7 +7,8 @@ import { Button } from '@/components/ui/Button';
 import { TreeChartsView } from '@/components/tree/charts/TreeChartsView';
 import { PeopleSearchView } from '@/components/tree/views/PeopleSearchView';
 import { IndexesView } from '@/components/tree/views/IndexesView';
-import { TreeCheckerView } from '@/components/tree/views/TreeCheckerView';
+import { ResearchHubView } from '@/components/tree/views/ResearchHubView';
+import { PlacesTimeView } from '@/components/tree/views/PlacesTimeView';
 import { ActivityFeed } from '@/components/tree/ActivityFeed';
 
 export function TreePageMain({ ctx }: { ctx: UiCtx }) {
@@ -24,6 +25,7 @@ export function TreePageMain({ ctx }: { ctx: UiCtx }) {
     familyIndex,
     handleIndexSearch,
     handleShowInTree,
+    homeId,
     searchCriteria,
     setSearchCriteria,
     create,
@@ -131,7 +133,7 @@ export function TreePageMain({ ctx }: { ctx: UiCtx }) {
           <div className="flex h-full flex-col">
             <ViewTabs viewMode={viewMode} setViewMode={setViewMode} personCount={persons.length} />
             <div className="min-h-0 flex-1">
-              {(viewMode === 'pedigree' || viewMode === 'descendants' || viewMode === 'family') && chartRoot ? (
+              {(viewMode === 'pedigree' || viewMode === 'fan' || viewMode === 'descendants' || viewMode === 'family') && chartRoot ? (
                 <TreeChartsView
                   kind={viewMode}
                   index={familyIndex}
@@ -181,8 +183,24 @@ export function TreePageMain({ ctx }: { ctx: UiCtx }) {
                   onSurname={(surname) => handleIndexSearch({ surname })}
                   onPlace={(place) => handleIndexSearch({ place })}
                 />
+              ) : viewMode === 'places' ? (
+                <PlacesTimeView
+                  persons={displayPersons}
+                  index={familyIndex}
+                  homeId={homeId}
+                  treeId={treeId}
+                  onShowInTree={handleShowInTree}
+                />
               ) : viewMode === 'checker' ? (
-                <TreeCheckerView persons={displayPersons} relationships={relationships} treeId={treeId} />
+                <ResearchHubView
+                  persons={displayPersons}
+                  relationships={relationships}
+                  index={familyIndex}
+                  treeId={treeId}
+                  homeId={homeId}
+                  getLifespanLabel={getLifespanLabel}
+                  onShowInTree={handleShowInTree}
+                />
               ) : null}
             </div>
           </div>
@@ -218,12 +236,14 @@ export function TreePageMain({ ctx }: { ctx: UiCtx }) {
 
 const VIEW_TABS: { value: string; label: string; group: 'chart' | 'data' }[] = [
   { value: 'pedigree', label: 'Pedigree', group: 'chart' },
+  { value: 'fan', label: 'Fan', group: 'chart' },
   { value: 'descendants', label: 'Descendants', group: 'chart' },
   { value: 'family', label: 'Family', group: 'chart' },
   { value: 'connected', label: 'Connected', group: 'chart' },
   { value: 'people', label: 'People', group: 'data' },
   { value: 'indexes', label: 'Surnames & places', group: 'data' },
-  { value: 'checker', label: 'Tree checker', group: 'data' },
+  { value: 'places', label: 'Places & time', group: 'data' },
+  { value: 'checker', label: 'Research hub', group: 'data' },
 ];
 
 function ViewTabs({

@@ -12,7 +12,7 @@ import { displayGedcomDateString } from '@/lib/gedcom/date';
 export function PersonDetailHeader({ ctx }: { ctx: UiCtx }) {
   const {
     treeId, tree, person, personId, displayPerson, birthDate, deathDate, computedAge,
-    genderColor, initials, tabs, activeTab, setActiveTab, setRelModalOpen, genealogy, canEdit,
+    genderColor, initials, tabs, activeTab, setActiveTab, setRelModalOpen, genealogy, canEdit, homeRelation,
   } = ctx;
   const showDate = (date: Date, text?: string | null) =>
     text ? displayGedcomDateString(text) : format(date, 'MMMM d, yyyy');
@@ -94,6 +94,17 @@ export function PersonDetailHeader({ ctx }: { ctx: UiCtx }) {
               </span>
             )}
           </div>
+          {homeRelation?.related && (
+            <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-sm text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300">
+              <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" /></svg>
+              <span>
+                <span className="font-semibold">{homeRelation.label}</span> of{' '}
+                <Link href={`/person/${homeRelation.homeId}?tree=${treeId}`} className="underline decoration-emerald-300 underline-offset-2 hover:text-emerald-600">
+                  {homeRelation.homeName}
+                </Link>
+              </span>
+            </p>
+          )}
           {(altNames.length > 0 || tags.length > 0) && (
             <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
               {altNames.length > 0 && <span>Also known as {altNames.join(', ')}</span>}

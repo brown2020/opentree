@@ -88,6 +88,24 @@ describe('buildLifeStory', () => {
     expect(s.gaps).toEqual(['birth date and place', 'death', 'sources']);
   });
 
+  it('names step-children separately from the couple’s own children', () => {
+    const ged = [
+      '0 @A@ INDI', '1 NAME Tom /Lee/', '1 SEX M',
+      '0 @B@ INDI', '1 NAME Ann /Fox/', '1 SEX F',
+      '0 @C@ INDI', '1 NAME Kim /Fox/', '1 SEX F',
+      '0 @D@ INDI', '1 NAME Sam /Lee/', '1 SEX M',
+      '0 @F1@ FAM', '1 HUSB @A@', '1 WIFE @B@', '1 CHIL @C@', '2 _FREL Step', '2 _MREL Natural', '1 CHIL @D@',
+      '0 TRLR',
+    ].join('\n');
+    const r = planToRecords(buildImportPlan(parseGedcomDocument(ged), new Date(2026, 10, 29)));
+    const idx = buildFamilyIndex(r.persons, r.relationships);
+    const tom = r.persons.find((p) => p.id === 'A')!;
+    const e = buildLifeEvents({ person: tom, genealogy: r.genealogy.get('A')!, index: idx, canView: () => true });
+    const text = buildLifeStory({ person: tom, events: e, sources: [], index: idx }).paragraphs.flat().map((s) => s.text);
+    expect(text).toContain('Together they had one child: Sam.');
+    expect(text).toContain('He was also stepfather to Kim.');
+  });
+
   it('exports plain text with numbered sources', () => {
     const text = lifeStoryToText(story, sources);
     expect(text).toMatch(/\[\d\]/);

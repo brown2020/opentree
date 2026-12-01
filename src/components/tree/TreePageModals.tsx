@@ -19,6 +19,8 @@ export function TreePageModals({ ctx }: { ctx: UiCtx }) {
     deletePerson,
     displayPersons,
     effectiveRoot,
+    familyIndex,
+    homeId,
     getDisplayPersons,
     getLifespanLabel,
     handleAddPerson,
@@ -137,6 +139,11 @@ export function TreePageModals({ ctx }: { ctx: UiCtx }) {
         onClose={() => setCalcOpen(false)}
         persons={displayPersons}
         relationships={relationships}
+        index={familyIndex}
+        homeId={homeId}
+        initialPersonId={selectedPersonId}
+        treeId={treeId}
+        getLifespanLabel={getLifespanLabel}
       />
     </>
   );

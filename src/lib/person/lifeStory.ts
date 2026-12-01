@@ -190,6 +190,9 @@ export function buildLifeStory(input: {
   }
 
   const spouses = index.spouses.get(person.id) ?? [];
+  const isStepChild = (childId: string) =>
+    (index.parents.get(childId) ?? []).some((l) => l.id === person.id && l.pedigree === 'step');
+  const stepKids: string[] = [];
   for (const spouseId of spouses) {
     const spouseName = nameOf(spouseId);
     if (!spouseName) continue;
@@ -201,16 +204,24 @@ export function buildLifeStory(input: {
     } else {
       life.push({ text: `${cap(he)} ${he === 'they' ? 'were' : 'was'} partnered with ${spouseName}.`, refs: [] });
     }
-    const kids = childrenWith(index, person.id, spouseId);
+    const all = childrenWith(index, person.id, spouseId);
+    stepKids.push(...all.filter(isStepChild));
+    const kids = all.filter((k) => !isStepChild(k));
     if (kids.length) life.push({ text: `Together they had ${kids.length === 1 ? 'one child' : `${kids.length} children`}: ${childList(index, kids)}.`, refs: [] });
     const divorce = events.find((e) => e.tag === 'DIV' && e.relatedPersonId === spouseId);
     if (divorce) life.push({ text: `They divorced ${datePhrase(rawDateOf(divorce))}.`.replace(' .', '.'), refs: refsFor(divorce) });
     const spouseDeath = events.find((e) => e.tag === 'SPOUSE_DEATH' && e.relatedPersonId === spouseId);
     if (spouseDeath) life.push({ text: `${cap(spouseName)} died ${datePhrase(rawDateOf(spouseDeath))}.`.replace(' .', '.'), refs: [] });
   }
-  const soloKids = childrenWith(index, person.id, null);
+  const solo = childrenWith(index, person.id, null);
+  stepKids.push(...solo.filter(isStepChild));
+  const soloKids = solo.filter((k) => !isStepChild(k));
   if (soloKids.length) {
     life.push({ text: `${cap(his)} ${soloKids.length === 1 ? 'child was' : 'children were'} ${childList(index, soloKids)}.`, refs: [] });
+  }
+  if (stepKids.length) {
+    const role = person.gender === 'male' ? 'stepfather' : person.gender === 'female' ? 'stepmother' : 'step-parent';
+    life.push({ text: `${cap(he)} ${was} also ${role} to ${childList(index, [...new Set(stepKids)])}.`, refs: [] });
   }
 
   // Death

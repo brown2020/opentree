@@ -16,6 +16,8 @@ import { usePersonGenealogy } from '@/lib/hooks/usePersonGenealogy';
 import { useTimeline } from '@/lib/hooks/useTimeline';
 import { buildFamilyIndex } from '@/lib/tree/familyIndex';
 import { buildLifeEvents, collectSources } from '@/lib/person/lifeEvents';
+import { buildLifeStory } from '@/lib/person/lifeStory';
+import { describeRelationship } from '@/lib/utils/relationshipCalculator';
 
 type PersonTab = 'overview' | 'photos' | 'documents' | 'timeline';
 
@@ -58,6 +60,17 @@ export function usePersonDetailModel() {
     [person, canSeeDetail, genealogy, familyIndex, manualEvents, canViewFullPerson]
   );
   const sourceGroups = useMemo(() => collectSources(genealogy, lifeEvents), [genealogy, lifeEvents]);
+  const lifeStory = useMemo(
+    () => (person && canSeeDetail ? buildLifeStory({ person, events: lifeEvents, sources: sourceGroups, index: familyIndex }) : null),
+    [person, canSeeDetail, lifeEvents, sourceGroups, familyIndex]
+  );
+  const homeId = tree?.rootPersonId ?? null;
+  const homeRelation = useMemo(() => {
+    if (!homeId || homeId === personId || !familyIndex.byId.has(homeId) || !familyIndex.byId.has(personId)) return null;
+    const result = describeRelationship(personId, homeId, displayPersons, relationships, familyIndex);
+    const home = familyIndex.byId.get(homeId)!;
+    return { label: result.label, related: result.kind !== 'none', homeId, homeName: `${home.firstName} ${home.lastName}`.trim() };
+  }, [homeId, personId, displayPersons, relationships, familyIndex]);
   const { related, marriageDates } = usePersonRelations(person, persons, relationships);
   const actions = usePersonDetailActions({
     treeId, personId, person, addRel, refetchPersons, refetchRels,
@@ -93,6 +106,8 @@ export function usePersonDetailModel() {
     genealogyLoading,
     lifeEvents,
     sourceGroups,
+    lifeStory,
+    homeRelation,
     getLifespanLabel,
     canEdit,
     ...actions,
