@@ -176,7 +176,7 @@ Export: gear icon → *Import / Export* → *Export to GEDCOM* writes GEDCOM 5.5
 
 ## Testing and CI
 
-- Vitest covers auth routes/session helpers, the GEDCOM parser/dates/import plan/export (including a 3,050-person synthetic Ancestry-style tree and a full round trip), chart layouts, search, the Tree Checker, the relationship calculator, person privacy, duplicate detection, invite email helpers, and more under `src/**/*.test.ts`.
+- Vitest covers auth routes/session helpers, the GEDCOM parser/dates/import plan/export (including a 3,050-person synthetic Ancestry-style tree and a full round trip), chart layouts (including the fan chart), search, the Tree Checker and research hints, the relationship calculator and path finder, evidence grading, life stories, migrations, person privacy, duplicate detection, invite email helpers, and more under `src/**/*.test.ts`.
 - CI: lint, typecheck, test, build on `dev`/`main` and PRs (Node 24), with Firebase `NEXT_PUBLIC_*` from Actions secrets.
 
 ## Deployment
