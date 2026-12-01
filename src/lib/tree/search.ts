@@ -174,7 +174,7 @@ export interface PlaceRegion {
   places: PlaceEntry[];
 }
 
-const REGION_ALIASES: Record<string, string> = {
+export const REGION_ALIASES: Record<string, string> = {
   'united states': 'USA',
   'united states of america': 'USA',
   'u.s.a.': 'USA',

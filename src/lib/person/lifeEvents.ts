@@ -23,6 +23,12 @@ export interface LifeEvent {
   notes: string[];
   kind: 'fact' | 'family' | 'manual';
   relatedPersonId?: string;
+  /** GEDCOM tag for facts (BIRT, OCCU…), or a family event code (CHILD_BIRTH, SPOUSE_DEATH, PARENT_DEATH). */
+  tag?: string;
+  /** The fact's own value, e.g. the occupation for OCCU. */
+  value?: string;
+  /** Original GEDCOM date text, e.g. "ABT 1850". */
+  rawDate?: string;
 }
 
 function relationWord(person: Person, male: string, female: string, neutral: string) {
@@ -74,6 +80,7 @@ export function buildLifeEvents(input: {
     const parsed = parseGedcomDate(e.rawDate);
     events.push({
       ...e,
+      rawDate: e.rawDate,
       date: displayGedcomDateString(e.rawDate),
       sortKey: dateSortKey(parsed),
       age: 'age' in e ? e.age : e.kind !== 'family' || e.label.startsWith('Marriage') ? ageLabel(birth, parsed) : undefined,
@@ -87,7 +94,7 @@ export function buildLifeEvents(input: {
   // Profile birth/death win over imported ones, which may be stale after an edit.
   if (birthText || person.birthPlace) {
     const imported = facts.find((f) => f.tag === 'BIRT');
-    add({ key: 'birth', label: 'Birth', rawDate: birthText, place: person.birthPlace ?? imported?.place, kind: 'fact', citations: imported?.citations, notes: imported?.notes, age: undefined });
+    add({ key: 'birth', tag: 'BIRT', label: 'Birth', rawDate: birthText, place: person.birthPlace ?? imported?.place, kind: 'fact', citations: imported?.citations, notes: imported?.notes, age: undefined });
   }
   for (const f of facts) {
     if (f.tag === 'BIRT' || (f.tag === 'DEAT' && (deathText || person.deathPlace))) continue;
@@ -96,6 +103,8 @@ export function buildLifeEvents(input: {
       .join(' · ');
     add({
       key: f.id,
+      tag: f.tag,
+      value: f.value,
       label: factLabel(f.tag, f.type),
       rawDate: f.date,
       place: f.place,
@@ -109,6 +118,7 @@ export function buildLifeEvents(input: {
     const imported = facts.find((f) => f.tag === 'DEAT');
     add({
       key: 'death',
+      tag: 'DEAT',
       label: 'Death',
       rawDate: deathText,
       place: person.deathPlace ?? imported?.place,
@@ -123,6 +133,7 @@ export function buildLifeEvents(input: {
     if ((e.type === 'birth' && birthText) || (e.type === 'death' && deathText)) continue;
     add({
       key: `manual-${e.id}`,
+      tag: `manual:${e.type}`,
       label: e.title,
       rawDate: e.date ? jsDateToGedcom(e.date.toDate()) : undefined,
       place: e.place ?? undefined,
@@ -142,6 +153,7 @@ export function buildLifeEvents(input: {
       const marriageFact = rel.facts?.find((f) => f.tag === 'MARR');
       add({
         key: `marr-${spouseId}`,
+        tag: 'MARR',
         label: `Marriage to ${name}`,
         rawDate: dateText(rel.marriageDate, rel.marriageDateText),
         place: rel.marriagePlace ?? undefined,
@@ -151,12 +163,12 @@ export function buildLifeEvents(input: {
       });
     }
     if (rel && visible && (rel.divorceDateText || rel.divorceDate)) {
-      add({ key: `div-${spouseId}`, label: `Divorce from ${name}`, rawDate: dateText(rel.divorceDate, rel.divorceDateText), kind: 'family', relatedPersonId: spouseId });
+      add({ key: `div-${spouseId}`, tag: 'DIV', label: `Divorce from ${name}`, rawDate: dateText(rel.divorceDate, rel.divorceDateText), kind: 'family', relatedPersonId: spouseId });
     }
     const spouseDeath = dateText(spouse.deathDate, spouse.deathDateText);
     const key = dateSortKey(parseGedcomDate(spouseDeath));
     if (visible && spouseDeath && (lifeEnd === null || key === null || key <= lifeEnd)) {
-      add({ key: `sdeath-${spouseId}`, label: `Death of ${relationWord(spouse, 'husband', 'wife', 'spouse')} ${spouse.firstName}`, rawDate: spouseDeath, place: spouse.deathPlace ?? undefined, kind: 'family', relatedPersonId: spouseId });
+      add({ key: `sdeath-${spouseId}`, tag: 'SPOUSE_DEATH', label: `Death of ${relationWord(spouse, 'husband', 'wife', 'spouse')} ${spouse.firstName}`, rawDate: spouseDeath, place: spouse.deathPlace ?? undefined, kind: 'family', relatedPersonId: spouseId });
     }
   }
 
@@ -167,6 +179,7 @@ export function buildLifeEvents(input: {
     if (!childBirth) continue;
     add({
       key: `cbirth-${childId}`,
+      tag: 'CHILD_BIRTH',
       label: `Birth of ${relationWord(child, 'son', 'daughter', 'child')} ${child.firstName}`,
       rawDate: childBirth,
       place: child.birthPlace ?? undefined,
@@ -184,6 +197,7 @@ export function buildLifeEvents(input: {
     if (!parentDeath || key === null || (birthKey !== null && key < birthKey) || (lifeEnd !== null && key > lifeEnd)) continue;
     add({
       key: `pdeath-${parentId}`,
+      tag: 'PARENT_DEATH',
       label: `Death of ${relationWord(parent, 'father', 'mother', 'parent')} ${parent.firstName}`,
       rawDate: parentDeath,
       place: parent.deathPlace ?? undefined,
