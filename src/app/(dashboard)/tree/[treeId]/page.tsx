@@ -24,11 +24,13 @@ import type { PeopleSearchCriteria } from '@/lib/tree/search';
 
 export type ViewMode =
   | 'pedigree'
+  | 'fan'
   | 'descendants'
   | 'family'
   | 'connected'
   | 'people'
   | 'indexes'
+  | 'places'
   | 'checker';
 
 /** Above this size the all-in-one connected view is limited to the root's neighborhood. */
@@ -95,6 +97,8 @@ export default function TreePage() {
   );
   const chartRoot =
     effectiveRoot && familyIndex.byId.has(effectiveRoot) ? effectiveRoot : displayPersons[0]?.id ?? null;
+  const homeId =
+    tree?.rootPersonId && familyIndex.byId.has(tree.rootPersonId) ? tree.rootPersonId : chartRoot;
   const connectedPersons = useMemo(() => {
     if (displayPersons.length <= LARGE_TREE || !chartRoot) return displayPersons;
     const keep = neighborhood(familyIndex, chartRoot, LARGE_TREE);
@@ -178,7 +182,7 @@ export default function TreePage() {
   const handleSearchSelect = (personId: string) => {
     setSelectedPersonId(personId);
     setRootPersonId(personId);
-    if (['people', 'indexes', 'checker'].includes(viewMode)) setViewMode('pedigree');
+    if (['people', 'indexes', 'places', 'checker'].includes(viewMode)) setViewMode('pedigree');
   };
 
   const handleShowInTree = (personId: string) => {
@@ -271,6 +275,7 @@ export default function TreePage() {
     familyIndex,
     handleIndexSearch,
     handleShowInTree,
+    homeId,
     searchCriteria,
     setSearchCriteria,
     create,

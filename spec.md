@@ -63,16 +63,19 @@ OpenTree is a fully client-rendered Next.js app. Users authenticate via Firebase
 | Onboarding wizard | ✅ | 3-step first-tree flow when user has zero trees |
 | Dashboard | ✅ | Owned + shared trees, person counts, activity summary |
 | Create / delete trees | ✅ | Cascade delete of persons, relationships, members, activity, storage |
-| Tree views | ✅ | Pedigree (ancestors), descendants, family group, and connected (D3) views; pan/zoom; jump-to-person; fast at 3,000+ people |
+| Tree views | ✅ | Pedigree (ancestors), fan chart, descendants, family group, and connected (D3) views; pan/zoom; jump-to-person; fast at 3,000+ people |
+| Places & time | ✅ | Ancestral journey by generation, direct-line border crossings, migration routes, births by decade by country (no geographic map yet) |
 | People search & indexes | ✅ | Name (prefix + Soundex), birth/death ranges, any place, gender, living; surname and place indexes |
 | In-tree search | ✅ | Header search jumps the current chart to a person |
-| Tree Checker | ✅ | Child before parent, parent too young/old, death before birth, marriage before 14, duplicates, etc. |
+| Research hub | ✅ | Tree-health score; direct-line research hints (missing parents, dates, places, death records) with record suggestions; Tree Checker date problems; side-by-side duplicate review; per-browser "not a problem" dismissals; never merges automatically |
 | Person CRUD | ✅ | Full biographical fields + `isLiving` flag |
 | Relationship CRUD | ✅ | Parent, child, spouse; tree-level storage |
 | Relationship validation | ✅ | Duplicates, cycles, age warnings (warnings, not hard blocks) |
 | Inferred siblings | ✅ | From shared parents |
 | Inferred step-relationships | ✅ | Computed on person detail page |
-| Relationship calculator | ✅ | Common ancestors; greats, cousins N× removed, half, step, in-law |
+| Relationship calculator | ✅ | Common ancestors; greats, cousins N× removed, half, step, in-law; path of people with plain-English steps; relationship to home person on person pages |
+| Evidence grading | ✅ | Per-fact strong / moderate / weak / unsourced from source type, independence, and QUAY; family trees never count as evidence |
+| Life story | ✅ | Narrative generated only from tree facts, footnoted to the person's sources; lists gaps instead of guessing |
 | Person detail tabs | ✅ | Overview (facts & events timeline, family panel, notes, sources, media links), Photos, Documents, Timeline |
 | Photo gallery | ✅ | Upload, lightbox, set profile photo, delete |
 | Document management | ✅ | Typed uploads (PDF/images), view, delete |
@@ -348,6 +351,7 @@ These are intentionally **not** on the roadmap (see `competitor-analysis.md` for
 | Document | Purpose |
 |----------|---------|
 | [AGENTS.md](./AGENTS.md) | Agent/developer instructions |
+| [docs/ROADMAP.md](./docs/ROADMAP.md) | Gap analysis vs Ancestry and MyHeritage, and the ordered roadmap |
 | [competitor-analysis.md](./competitor-analysis.md) | Archived Ancestry.com market research |
 | [LICENSE.md](./LICENSE.md) | GNU AGPL v3 |
 | [README.md](./README.md) | Quick start for humans |

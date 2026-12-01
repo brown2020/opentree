@@ -5,12 +5,13 @@ import type { UiCtx } from '@/lib/types/uiCtx';
 import { PersonFactsTimeline } from '@/components/person/PersonFactsTimeline';
 import { PersonFamilyPanel } from '@/components/person/PersonFamilyPanel';
 import { PersonMediaLinks, PersonNotes, PersonSources } from '@/components/person/PersonSourcesMedia';
+import { LifeStoryCard } from '@/components/person/LifeStoryCard';
 
 export function PersonOverviewTab({ ctx }: { ctx: UiCtx }) {
   const {
     activeTab, showFullDetails, displayPerson, personId, treeId, familyIndex, genealogy,
     genealogyLoading, lifeEvents, sourceGroups, getLifespanLabel, canViewFullPerson,
-    setQuickAddType, setRelModalOpen, setActiveTab, canEdit,
+    setQuickAddType, setRelModalOpen, setActiveTab, canEdit, lifeStory,
   } = ctx;
   if (activeTab !== 'overview') return null;
 
@@ -40,6 +41,7 @@ export function PersonOverviewTab({ ctx }: { ctx: UiCtx }) {
   return (
     <div className="grid gap-6 lg:grid-cols-3">
       <div className="space-y-6 lg:col-span-2">
+        {lifeStory && !genealogyLoading && <LifeStoryCard story={lifeStory} sources={sourceGroups} />}
         <PersonFactsTimeline events={lifeEvents} treeId={treeId} loading={genealogyLoading} />
         <PersonNotes bio={displayPerson.bio} genealogy={genealogy} />
         <PersonSources groups={sourceGroups} />

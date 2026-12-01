@@ -14,8 +14,9 @@ import {
 import { ChartCanvas } from './ChartCanvas';
 import { PersonChartCard } from './PersonChartCard';
 import { FamilyGroupView } from './FamilyGroupView';
+import { FanChart } from './FanChart';
 
-export type ChartKind = 'pedigree' | 'descendants' | 'family';
+export type ChartKind = 'pedigree' | 'fan' | 'descendants' | 'family';
 
 interface TreeChartsViewProps {
   kind: ChartKind;
@@ -30,6 +31,7 @@ interface TreeChartsViewProps {
 }
 
 const GENERATION_OPTIONS = [3, 4, 5, 6, 7, 8, 10];
+const FAN_GENERATION_OPTIONS = [3, 4, 5, 6, 7, 8, 9];
 
 /** Pedigree, descendant, and family-group views for any tree size. */
 export function TreeChartsView({
@@ -45,8 +47,11 @@ export function TreeChartsView({
 }: TreeChartsViewProps) {
   const [pedigreeGenerations, setPedigreeGenerations] = useState(5);
   const [descendantGenerations, setDescendantGenerations] = useState(4);
-  const generations = kind === 'pedigree' ? pedigreeGenerations : descendantGenerations;
-  const setGenerations = kind === 'pedigree' ? setPedigreeGenerations : setDescendantGenerations;
+  const [fanGenerations, setFanGenerations] = useState(5);
+  const [unknownHint, setUnknownHint] = useState<{ childId: string; ahnentafel: number } | null>(null);
+  const generations = kind === 'pedigree' ? pedigreeGenerations : kind === 'fan' ? fanGenerations : descendantGenerations;
+  const setGenerations = kind === 'pedigree' ? setPedigreeGenerations : kind === 'fan' ? setFanGenerations : setDescendantGenerations;
+  const generationOptions = kind === 'fan' ? FAN_GENERATION_OPTIONS : GENERATION_OPTIONS;
 
   const pedigree = useMemo(
     () => (kind === 'pedigree' ? layoutPedigree(index, rootId, pedigreeGenerations) : null),
@@ -73,7 +78,7 @@ export function TreeChartsView({
     <div className="flex h-full flex-col">
       <div className="flex flex-wrap items-center gap-3 border-b border-gray-200 px-4 py-2 text-sm dark:border-gray-700">
         <span className="text-gray-500 dark:text-gray-400">
-          {kind === 'pedigree' ? 'Ancestors of' : kind === 'descendants' ? 'Descendants of' : 'Family of'}{' '}
+          {kind === 'pedigree' || kind === 'fan' ? 'Ancestors of' : kind === 'descendants' ? 'Descendants of' : 'Family of'}{' '}
           <span className="font-medium text-gray-900 dark:text-gray-100">
             {root ? `${root.firstName} ${root.lastName}` : '—'}
           </span>
@@ -86,7 +91,7 @@ export function TreeChartsView({
               onChange={(e) => setGenerations(Number(e.target.value))}
               className="rounded-md border border-gray-200 bg-white px-2 py-1 text-sm dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
             >
-              {GENERATION_OPTIONS.map((g) => (
+              {generationOptions.map((g) => (
                 <option key={g} value={g}>{g}</option>
               ))}
             </select>
@@ -97,8 +102,10 @@ export function TreeChartsView({
             Showing the first {descendants.nodes.length.toLocaleString()} descendants; reduce generations or re-center to see more.
           </span>
         )}
-        <span className="ml-auto text-xs text-gray-400">
-          Drag to pan, scroll to zoom. Click a person for options; arrows open more generations.
+        <span className="ml-auto hidden text-xs text-gray-400 md:inline">
+          {kind === 'fan'
+            ? 'Drag to pan, scroll to zoom. Click a person for options, double-click to re-center; dashed wedges are ancestors still to find.'
+            : 'Drag to pan, scroll to zoom. Click a person for options; arrows open more generations.'}
         </span>
       </div>
 
@@ -111,6 +118,16 @@ export function TreeChartsView({
             getLifespanLabel={getLifespanLabel}
             canViewFull={canViewFull}
             onFocus={onChangeRoot}
+          />
+        ) : kind === 'fan' ? (
+          <FanChart
+            index={index}
+            rootId={rootId}
+            generations={fanGenerations}
+            selectedId={selectedPersonId}
+            onSelect={(id) => { setUnknownHint(null); onSelectPerson(id); }}
+            onRecenter={onChangeRoot}
+            onUnknown={(childId, ahnentafel) => { onSelectPerson(null); setUnknownHint({ childId, ahnentafel }); }}
           />
         ) : (
           <ChartCanvas
@@ -178,6 +195,32 @@ export function TreeChartsView({
             </div>
           </div>
         )}
+
+        {kind === 'fan' && unknownHint && !selected && (() => {
+          const child = index.byId.get(unknownHint.childId);
+          if (!child) return null;
+          const missing = unknownHint.ahnentafel % 2 === 0 ? 'father' : 'mother';
+          return (
+            <div className="absolute left-4 top-4 w-72 rounded-xl border border-emerald-200 bg-white p-4 shadow-lg dark:border-emerald-800 dark:bg-gray-800" role="dialog" aria-label="Missing ancestor">
+              <div className="flex items-start justify-between gap-2">
+                <div className="text-xs font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">Research opportunity</div>
+                <button type="button" aria-label="Close" onClick={() => setUnknownHint(null)} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">×</button>
+              </div>
+              <p className="mt-1 text-sm text-gray-800 dark:text-gray-200">
+                {child.firstName} {child.lastName}’s {missing} is not in the tree yet.
+              </p>
+              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                The Research hub lists every gap on this line with record types worth searching.
+              </p>
+              <Link
+                href={`/person/${child.id}?tree=${treeId}`}
+                className="mt-3 block rounded-lg bg-emerald-600 px-3 py-1.5 text-center text-sm font-medium text-white hover:bg-emerald-700"
+              >
+                Open {child.firstName}’s profile to add a {missing}
+              </Link>
+            </div>
+          );
+        })()}
       </div>
     </div>
   );
