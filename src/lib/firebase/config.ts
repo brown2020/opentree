@@ -33,6 +33,18 @@ function initFirebase(): { app: FirebaseApp; auth: Auth; db: Firestore; storage:
 
 const firebase = initFirebase();
 
+/** False when the NEXT_PUBLIC_FIREBASE_* variables are missing from this build. */
+export const isFirebaseConfigured = firebase !== null;
+
+export const FIREBASE_NOT_CONFIGURED_MESSAGE =
+  'Firebase is not configured on this deployment (the NEXT_PUBLIC_FIREBASE_* environment variables are missing), so sign-in and tree data are unavailable.';
+
+/** The Firebase client, or a clear error instead of a crash on an undefined client. */
+export function requireFirebase(): { app: FirebaseApp; auth: Auth; db: Firestore; storage: FirebaseStorage } {
+  if (!firebase) throw new Error(FIREBASE_NOT_CONFIGURED_MESSAGE);
+  return firebase;
+}
+
 export const auth = firebase?.auth as Auth;
 export const db = firebase?.db as Firestore;
 export const storage = firebase?.storage as FirebaseStorage;

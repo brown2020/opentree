@@ -12,6 +12,7 @@ import { resolvePendingInvitesForUser } from '@/lib/firebase/members';
 import { syncAuthSessionCookieSafe } from '@/lib/auth/session';
 import { useAuthStore } from '@/lib/stores/authStore';
 import type { User } from '@/lib/types';
+import { FIREBASE_NOT_CONFIGURED_MESSAGE, isFirebaseConfigured } from '@/lib/firebase/config';
 
 interface AuthProviderProps {
   children: ReactNode;
@@ -74,5 +75,23 @@ export function AuthProvider({ children }: AuthProviderProps) {
     return () => unsubscribe();
   }, [setUser, setEmailVerified, setInitialized]);
 
-  return <>{children}</>;
+  return (
+    <>
+      {!isFirebaseConfigured && <FirebaseNotConfiguredBanner />}
+      {children}
+    </>
+  );
+}
+
+/** Shown on every page when the build has no Firebase config, instead of crashing. */
+function FirebaseNotConfiguredBanner() {
+  return (
+    <div
+      role="status"
+      data-testid="firebase-not-configured"
+      className="border-b border-amber-300 bg-amber-50 px-4 py-2 text-center text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200"
+    >
+      <strong>Not configured.</strong> {FIREBASE_NOT_CONFIGURED_MESSAGE} See README → Environment variables.
+    </div>
+  );
 }

@@ -54,7 +54,7 @@ export default function SettingsPage() {
   const [theme, setTheme] = useState<ThemePreference>('system');
 
   // Check from Firebase auth directly (providerData isn't in our User type)
-  const isPasswordUser = auth.currentUser?.providerData.some(
+  const isPasswordUser = auth?.currentUser?.providerData.some(
     (p) => p.providerId === 'password'
   );
 
@@ -75,21 +75,21 @@ export default function SettingsPage() {
   }, [user, loadTheme]);
 
   const handleSaveProfile = async () => {
-    if (!auth.currentUser) return;
+    if (!auth?.currentUser) return;
 
     setProfileSaving(true);
     setProfileError(null);
     setProfileSuccess(false);
 
     try {
-      await updateProfile(auth.currentUser, { displayName: displayName.trim() });
+      await updateProfile(auth?.currentUser, { displayName: displayName.trim() });
 
       // Update Firestore user doc too
-      await updateDoc(doc(db, 'users', auth.currentUser.uid), {
+      await updateDoc(doc(db, 'users', auth?.currentUser.uid), {
         displayName: displayName.trim(),
         updatedAt: serverTimestamp(),
       });
-      await ensureUserDirectory(auth.currentUser);
+      await ensureUserDirectory(auth?.currentUser);
 
       const storeUser = useAuthStore.getState().user;
       if (storeUser) {
@@ -112,7 +112,7 @@ export default function SettingsPage() {
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file || !auth.currentUser) return;
+    if (!file || !auth?.currentUser) return;
 
     // Validate
     if (!['image/jpeg', 'image/png', 'image/gif', 'image/webp'].includes(file.type)) {
@@ -129,12 +129,12 @@ export default function SettingsPage() {
 
     try {
       const ext = file.name.split('.').pop() || 'jpg';
-      const storagePath = `users/${auth.currentUser.uid}/profile/avatar.${ext}`;
+      const storagePath = `users/${auth?.currentUser.uid}/profile/avatar.${ext}`;
       const storageRef = ref(storage, storagePath);
       await uploadBytes(storageRef, file);
       const url = await getDownloadURL(storageRef);
 
-      await updateProfile(auth.currentUser, { photoURL: url });
+      await updateProfile(auth?.currentUser, { photoURL: url });
 
       setPhotoUrl(url);
 
@@ -152,7 +152,7 @@ export default function SettingsPage() {
   };
 
   const handleChangePassword = async () => {
-    if (!auth.currentUser || !auth.currentUser.email) return;
+    if (!auth?.currentUser || !auth?.currentUser.email) return;
 
     if (newPassword !== confirmPassword) {
       setPasswordError('Passwords do not match');
@@ -170,13 +170,13 @@ export default function SettingsPage() {
     try {
       // Re-authenticate first
       const credential = EmailAuthProvider.credential(
-        auth.currentUser.email,
+        auth?.currentUser.email,
         currentPassword
       );
-      await reauthenticateWithCredential(auth.currentUser, credential);
+      await reauthenticateWithCredential(auth?.currentUser, credential);
 
       // Update password
-      await updatePassword(auth.currentUser, newPassword);
+      await updatePassword(auth?.currentUser, newPassword);
 
       setPasswordSuccess(true);
       setCurrentPassword('');

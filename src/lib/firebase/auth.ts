@@ -25,7 +25,9 @@ import {
   runTransaction,
 } from 'firebase/firestore';
 import { rememberVerificationEmailSent } from '@/lib/auth/verificationNotice';
-import { auth, db } from './config';
+import { db, isFirebaseConfigured, requireFirebase } from './config';
+
+const requireAuth = () => requireFirebase().auth;
 import { verificationContinueUrl } from './authErrors';
 import { deliverVerificationEmail } from './verificationEmail';
 
@@ -38,7 +40,7 @@ export async function signUp(
   password: string,
   displayName: string
 ): Promise<FirebaseUser> {
-  const { user } = await createUserWithEmailAndPassword(auth, email, password);
+  const { user } = await createUserWithEmailAndPassword(requireAuth(), email, password);
 
   await updateProfile(user, { displayName });
 
@@ -54,7 +56,7 @@ export async function signIn(
   email: string,
   password: string
 ): Promise<FirebaseUser> {
-  const { user } = await signInWithEmailAndPassword(auth, email, password);
+  const { user } = await signInWithEmailAndPassword(requireAuth(), email, password);
   return user;
 }
 
@@ -68,13 +70,13 @@ export async function signOut(): Promise<void> {
     window.localStorage.removeItem("emailForSignIn");
   }
 
-  await firebaseSignOut(auth);
+  if (isFirebaseConfigured) await firebaseSignOut(requireAuth());
 }
 
 // ============ Google Auth ============
 
 export async function signInWithGoogle(): Promise<FirebaseUser> {
-  const { user } = await signInWithPopup(auth, googleProvider);
+  const { user } = await signInWithPopup(requireAuth(), googleProvider);
 
   // Same profile create as the auth listener. A second full-document setDoc
   // is an update, and the rules reject createdAt changes.
@@ -93,7 +95,7 @@ function getActionCodeSettings() {
 }
 
 export async function sendEmailLinkSignIn(email: string): Promise<void> {
-  await sendSignInLinkToEmail(auth, email, getActionCodeSettings());
+  await sendSignInLinkToEmail(requireAuth(), email, getActionCodeSettings());
   // Store email in localStorage for later retrieval
   if (typeof window !== 'undefined') {
     window.localStorage.setItem('emailForSignIn', email);
@@ -101,14 +103,15 @@ export async function sendEmailLinkSignIn(email: string): Promise<void> {
 }
 
 export function isEmailLinkSignIn(link: string): boolean {
-  return isSignInWithEmailLink(auth, link);
+  if (!isFirebaseConfigured) return false;
+  return isSignInWithEmailLink(requireAuth(), link);
 }
 
 export async function completeEmailLinkSignIn(
   email: string,
   link: string
 ): Promise<FirebaseUser> {
-  const { user } = await firebaseSignInWithEmailLink(auth, email, link);
+  const { user } = await firebaseSignInWithEmailLink(requireAuth(), email, link);
 
   // Clear stored email
   if (typeof window !== 'undefined') {
@@ -212,7 +215,7 @@ export async function sendVerificationEmail(user: FirebaseUser): Promise<void> {
 }
 
 export async function refreshUserEmailVerified(): Promise<boolean> {
-  const user = auth.currentUser;
+  const user = isFirebaseConfigured ? requireAuth().currentUser : null;
   if (!user) return false;
 
   await reload(user);
@@ -231,7 +234,7 @@ export function isUserEmailVerified(user: FirebaseUser | null): boolean {
 // ============ Password Reset ============
 
 export async function resetPassword(email: string): Promise<void> {
-  await sendPasswordResetEmail(auth, email);
+  await sendPasswordResetEmail(requireAuth(), email);
 }
 
 // ============ Auth State ============
@@ -239,9 +242,14 @@ export async function resetPassword(email: string): Promise<void> {
 export function subscribeToAuthChanges(
   callback: (user: FirebaseUser | null) => void
 ): () => void {
-  return onAuthStateChanged(auth, callback);
+  if (!isFirebaseConfigured) {
+    // No Firebase: report "signed out" once so guards and pages settle instead of crashing.
+    queueMicrotask(() => callback(null));
+    return () => {};
+  }
+  return onAuthStateChanged(requireAuth(), callback);
 }
 
 export function getCurrentUser(): FirebaseUser | null {
-  return auth.currentUser;
+  return isFirebaseConfigured ? requireAuth().currentUser : null;
 }
