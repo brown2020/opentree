@@ -26,7 +26,7 @@ export async function signInWithDemoAccount(page: Page): Promise<void> {
   await page.goto('/login');
   await expect(page.getByLabel('Email')).toBeVisible();
   await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(password);
+  await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign In' }).click();
   await page.waitForURL((url) => !url.pathname.startsWith('/login'), {
     timeout: 30_000,
