@@ -30,6 +30,9 @@ describe('isProtectedRoute', () => {
     expect(isProtectedRoute('/')).toBe(true);
     expect(isProtectedRoute('/dashboard')).toBe(true);
     expect(isProtectedRoute('/settings')).toBe(true);
+    expect(isProtectedRoute('/credits')).toBe(true);
+    expect(isProtectedRoute('/credits/success')).toBe(true);
+    expect(isProtectedRoute('/creditsx')).toBe(false);
     expect(isProtectedRoute('/tree/abc123')).toBe(true);
     expect(isProtectedRoute('/person/xyz?tree=abc')).toBe(true);
   });

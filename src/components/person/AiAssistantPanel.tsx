@@ -177,13 +177,23 @@ export function AiAssistantPanel({ treeId, person, draftStory }: AiAssistantPane
                 {pending === mode && <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden="true" />}
                 {pending === mode ? 'Working…' : mode === 'ask' ? 'Ask' : mode === 'research' ? 'Suggest next steps' : 'Polish the story'}
               </button>
-              {pending === mode && <span className="text-xs text-gray-500 dark:text-gray-400" role="status">Reading {person.firstName}’s family facts; this takes 5–20 seconds.</span>}
+              {pending === mode ? (
+                <span className="text-xs text-gray-500 dark:text-gray-400" role="status">Reading {person.firstName}’s family facts; this takes 5–20 seconds.</span>
+              ) : status.credits ? (
+                <span className="text-xs text-gray-500 dark:text-gray-400">
+                  Uses <strong className="text-gray-700 dark:text-gray-200">{status.credits.costs[mode]} credits</strong> · you have{' '}
+                  <Link href="/credits" className="font-medium text-emerald-700 hover:underline dark:text-emerald-400">{status.credits.balance.toLocaleString('en-US')}</Link>
+                </span>
+              ) : null}
             </div>
           </form>
 
           {error && (
-            <div role="alert" className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
-              {error.message}
+            <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
+              <span>{error.message}</span>
+              {error.code === 'insufficient_credits' && (
+                <Link href="/credits" className="shrink-0 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700">Buy credits</Link>
+              )}
             </div>
           )}
 

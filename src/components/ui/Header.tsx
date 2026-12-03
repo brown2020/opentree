@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { completeClientSignOut } from '@/lib/auth/session';
 import { isRenderableImageUrl } from '@/lib/utils/imageUrl';
 import { useAuthStore } from '@/lib/stores/authStore';
+import { CreditsBadge } from '@/components/credits/CreditsBadge';
 
 interface HeaderProps {
   onMenuClick: () => void;
@@ -58,6 +59,8 @@ export function Header({ onMenuClick }: HeaderProps) {
       </button>
 
       <div className="flex-1 lg:ml-0" />
+
+      <CreditsBadge />
 
       <div className="relative" ref={dropdownRef}>
         <button
@@ -125,6 +128,16 @@ export function Header({ onMenuClick }: HeaderProps) {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                 </svg>
                 Settings
+              </Link>
+              <Link
+                href="/credits"
+                onClick={() => setDropdownOpen(false)}
+                className="flex w-full items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-700"
+              >
+                <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
+                </svg>
+                Credits
               </Link>
               <button
                 onClick={handleSignOut}

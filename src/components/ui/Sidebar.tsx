@@ -170,6 +170,22 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
               </svg>
               Settings
             </Link>
+            <Link
+              href="/credits"
+              onClick={onClose}
+              className={`
+                mt-1 flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors
+                ${pathname?.startsWith('/credits')
+                  ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-400'
+                  : 'text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-700'
+                }
+              `}
+            >
+              <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
+              </svg>
+              AI credits
+            </Link>
           </div>
         </nav>
 

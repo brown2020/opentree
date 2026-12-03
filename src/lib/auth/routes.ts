@@ -16,6 +16,7 @@ export function isProtectedRoute(pathname: string): boolean {
   if (isPublicTreeRoute(pathname)) return false;
   if (isDashboardPath(pathname)) return true;
   if (pathname === '/settings') return true;
+  if (pathname === '/credits' || pathname.startsWith('/credits/')) return true;
   if (pathname.startsWith('/tree/')) return true;
   if (pathname.startsWith('/person/')) return true;
   return false;

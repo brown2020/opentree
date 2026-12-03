@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { auth } from '@/lib/firebase/config';
+import { useCreditsStore } from '@/lib/stores/creditsStore';
 import type { AssistantSuccess } from '@/lib/ai/assistant';
 import type { AssistantMode } from '@/lib/ai/prompts';
 
@@ -12,6 +13,7 @@ export interface AiStatus {
   testModel?: boolean;
   limits: { perMinute: number; perDay: number; monthlyBudgetUsd: number };
   budget?: { spentUsd: number; capUsd: number };
+  credits?: { balance: number; costs: Record<AssistantMode, number> };
 }
 
 export interface AiError {
@@ -60,11 +62,25 @@ export function useAiAssistant() {
         const body = await res.json().catch(() => null);
         if (!res.ok || !body) {
           setError({ code: body?.code ?? 'error', message: body?.message ?? 'Something went wrong. Please try again.' });
+          if (typeof body?.balance === 'number') {
+            const balance = body.balance as number;
+            setStatus((s) => (s?.credits ? { ...s, credits: { ...s.credits, balance } } : s));
+            useCreditsStore.getState().setBalance(balance);
+          }
           return;
         }
         const success = body as AssistantSuccess;
         setResults((r) => ({ ...r, [input.mode]: success }));
-        setStatus((s) => (s ? { ...s, budget: { spentUsd: success.usage.monthSpentUsd, capUsd: success.usage.capUsd } } : s));
+        setStatus((s) =>
+          s
+            ? {
+                ...s,
+                budget: { spentUsd: success.usage.monthSpentUsd, capUsd: success.usage.capUsd },
+                ...(success.credits && s.credits ? { credits: { ...s.credits, balance: success.credits.balance } } : {}),
+              }
+            : s
+        );
+        if (success.credits) useCreditsStore.getState().setBalance(success.credits.balance);
       } catch {
         setError({ code: 'network', message: 'Could not reach the server. Check your connection and try again.' });
       } finally {
