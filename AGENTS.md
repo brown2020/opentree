@@ -6,7 +6,7 @@ Read this file before making any changes. `spec.md` is the authoritative product
 
 OpenTree is a free, open-source (GNU AGPL v3) family tree web application. Users authenticate, create one or more trees, add people and relationships, upload photos and documents, and visualize connected pedigree charts. Data lives in Firebase (Auth, Firestore, Storage). The app is deployed on Vercel.
 
-There is **no backend server** in this repo: no API routes, no Server Actions, and no Firebase Admin SDK. `src/proxy.ts` is a lightweight Next.js proxy for cookie-based route redirects only; all data access still runs in the browser via the Firebase client SDK, protected by Firestore and Storage security rules.
+Almost everything runs in the browser via the Firebase client SDK, protected by Firestore and Storage security rules. The only server code is: `src/proxy.ts` (cookie-based route redirects), `/api/session` (UI cookie), and the **AI research assistant** routes under `src/app/api/ai/`, which use the Firebase Admin SDK (server-only, `src/lib/server/`) and Vercel AI Gateway. See `docs/AI_ASSISTANT.md`.
 
 ## Product purpose
 
@@ -163,14 +163,17 @@ Unit tests run through Vitest with `npm test`. There is **no separate typecheck 
 
 ## Server / client boundary
 
-Almost the entire app is client-side. There are:
-- **No** `app/api/` routes
+Almost the entire app is client-side. Server code is limited to:
+- `src/proxy.ts`: cookie-based route redirects
+- `src/app/api/session`: sets the UI gate cookie
+- `src/app/api/ai/assistant` and `src/app/api/ai/status`: the AI research assistant. These verify the Firebase ID token with firebase-admin, allow only tree owners and editors, load and redact tree data server-side, and enforce the monthly AI budget and rate limits in the admin-only `aiUsage` collection
 - **No** `'use server'` actions
-- **Middleware** (`src/proxy.ts`) for cookie-based route redirects only
+
+Server-only modules live in `src/lib/server/` and must never be imported by client components. They hold the service account and bypass security rules. `src/lib/ai/` is pure, testable logic shared by the routes; client components may import its types only, plus `searchLinks`.
 
 Server Components are used sparingly (e.g. auth page shells with metadata). Default to `'use client'` for anything touching Firebase, Zustand, or forms.
 
-Do not introduce Server Actions or API routes unless the product explicitly requires server-side secrets (none exist today).
+Do not add more API routes or Server Actions unless a feature needs server-side secrets, as the AI assistant does.
 
 ## Route protection
 
@@ -212,6 +215,7 @@ No automated integration tests. Unit tests run via Vitest (`npm test`) for auth 
 | `src/components/tree/FamilyTree.tsx` | Large D3 component; easy to break zoom/pan/selection |
 | `firebase.json` | Contains project-specific bucket name |
 | `.env.local` | Secrets; never commit (gitignored) |
+| `src/lib/server/`, `src/app/api/ai/` | Firebase Admin (bypasses rules) and AI spend; keep the auth, role, living-person redaction, and budget checks intact |
 
 ## Environment variables
 
@@ -227,20 +231,22 @@ NEXT_PUBLIC_FIREBASE_APP_ID
 NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID
 ```
 
+Server-only (AI assistant; set in Vercel, never `NEXT_PUBLIC_`): `AI_GATEWAY_API_KEY`, `FIREBASE_ADMIN_CLIENT_EMAIL`, `FIREBASE_ADMIN_PRIVATE_KEY`, and optionally `FIREBASE_ADMIN_PROJECT_ID`, `AI_GATEWAY_MODEL`, `AI_MONTHLY_BUDGET_USD` (≤ 20), and `AI_ASSISTANT_DISABLED`. Without them the assistant shows a disabled state. Local-only: `AI_FAKE_MODEL=1` with the emulators.
+
 Copy credentials into `.env.local` manually. There is no `.env.local.example` in the repo currently.
 
 ## Git workflow
 
 | Branch | Role |
 |--------|------|
-| `main` | Stable production — **never push directly** |
-| `dev` | Autonomous working branch — commit here |
+| `main` | Stable production. **Never push directly**; `dev` is promoted to `main` only after Steve tests it |
+| `dev` | The single working branch. All work is committed here; Vercel builds a preview for every push |
 
 Autonomous agents:
 - Work on `dev` only
 - One focused, PR-sized change per run (even though commits go directly to `dev`)
 - Pull `origin/dev` before starting and before pushing
-- Do not open PRs or merge to `main` unless explicitly instructed
+- No feature branches and no PRs into `main`; do not merge or push to `main`
 - Use conventional commit prefixes: `feat:`, `fix:`, `docs:`, `chore:`, `refactor:`
 
 ## Definition of done

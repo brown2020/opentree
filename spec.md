@@ -75,6 +75,7 @@ OpenTree is a fully client-rendered Next.js app. Users authenticate via Firebase
 | Inferred step-relationships | ✅ | Computed on person detail page |
 | Relationship calculator | ✅ | Common ancestors; greats, cousins N× removed, half, step, in-law; path of people with plain-English steps; relationship to home person on person pages |
 | Evidence grading | ✅ | Per-fact strong / moderate / weak / unsourced from source type, independence, and QUAY; family trees never count as evidence |
+| AI research assistant | ✅ | Person page tab for owners and editors: questions answered from tree data with fact citations, next research steps plus free record-search links, and life-story polish. Living people are redacted server-side; flags invented years and names; $20/month cap and per-user rate limits; disabled without `AI_GATEWAY_API_KEY` (see `docs/AI_ASSISTANT.md`) |
 | Life story | ✅ | Narrative generated only from tree facts, footnoted to the person's sources; lists gaps instead of guessing |
 | Person detail tabs | ✅ | Overview (facts & events timeline, family panel, notes, sources, media links), Photos, Documents, Timeline |
 | Photo gallery | ✅ | Upload, lightbox, set profile photo, delete |
@@ -124,7 +125,7 @@ No third-party analytics, payment, email delivery (beyond Firebase Auth emails),
 - **Validation:** Zod schemas in `src/lib/utils/validation.ts`
 - **Visualization:** D3 selection/zoom/transition + custom layout (not d3-hierarchy)
 - **Security:** `firestore.rules` and `storage.rules` — no server-side enforcement layer
-- **No API routes, Server Actions, Admin SDK, background jobs, or cron**; `src/proxy.ts` is limited to cookie-based route redirects
+- **No Server Actions, background jobs, or cron**. `src/proxy.ts` is limited to cookie-based route redirects. The only API routes are `/api/session` (UI cookie) and `/api/ai/*` (the AI assistant: firebase-admin token verification, server-side data loading with living-person redaction, Vercel AI Gateway, and the monthly budget in the admin-only `aiUsage` collection)
 
 ### Data model
 
@@ -149,7 +150,7 @@ Storage files live under `users/{ownerId}/trees/{treeId}/persons/...` regardless
 
 ### Technical constraints
 
-1. **Client-only architecture** — all business logic runs in the browser; secrets cannot be hidden
+1. **Client-first architecture** — business logic runs in the browser. The AI assistant routes are the only server code that holds secrets (the AI Gateway key and the Firebase service account)
 2. **Firestore batch limit** — 500 operations per batch (handled in `batchDeleteDocs`)
 3. **No real-time listeners** — data fetched on mount and after mutations; no `onSnapshot` **(inferred)**
 4. **Auth guards are client-side** — dashboard routes flash loader then redirect; not server-enforced
@@ -351,6 +352,7 @@ These are intentionally **not** on the roadmap (see `competitor-analysis.md` for
 | Document | Purpose |
 |----------|---------|
 | [AGENTS.md](./AGENTS.md) | Agent/developer instructions |
+| [docs/AI_ASSISTANT.md](./docs/AI_ASSISTANT.md) | AI assistant setup, env vars, spend cap, privacy, and testing |
 | [docs/ROADMAP.md](./docs/ROADMAP.md) | Gap analysis vs Ancestry and MyHeritage, and the ordered roadmap |
 | [competitor-analysis.md](./competitor-analysis.md) | Archived Ancestry.com market research |
 | [LICENSE.md](./LICENSE.md) | GNU AGPL v3 |
