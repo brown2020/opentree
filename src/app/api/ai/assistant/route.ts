@@ -34,7 +34,17 @@ export async function POST(request: NextRequest) {
     if ('retryAfterSeconds' in res.body && res.body.retryAfterSeconds) headers['Retry-After'] = String(res.body.retryAfterSeconds);
     return NextResponse.json(res.body, { status: res.status, headers });
   } catch (error) {
-    console.error('AI assistant failed', error instanceof Error ? error.message : error);
-    return NextResponse.json({ code: 'server_error', message: 'The AI assistant hit an unexpected error. Please try again.' }, { status: 500 });
+    const message = error instanceof Error ? error.message : String(error);
+    console.error('AI assistant failed', message);
+    const misconfigured = /credential|private key|PEM|service account/i.test(message);
+    return NextResponse.json(
+      {
+        code: misconfigured ? 'server_misconfigured' : 'server_error',
+        message: misconfigured
+          ? 'The AI assistant is misconfigured on this server (Firebase Admin credentials). See docs/AI_ASSISTANT.md.'
+          : 'The AI assistant hit an unexpected error. Please try again.',
+      },
+      { status: 500 }
+    );
   }
 }

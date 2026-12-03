@@ -6,7 +6,8 @@ import { toPerson } from '@/lib/firebase/personRecords';
 import { CONTEXT_LIMITS, type AiContextInput } from '@/lib/ai/context';
 import { EMPTY_MONTH, EMPTY_USER, committedUsd, monthKey, reserve, settle, type MonthUsage, type UserUsage } from '@/lib/ai/budget';
 import type { AssistantDeps, UsageStore } from '@/lib/ai/assistant';
-import { adminAuth, adminDb } from './firebaseAdmin';
+import { adminDb, firebaseProjectId } from './firebaseAdmin';
+import { verifyFirebaseIdToken } from './verifyIdToken';
 
 /**
  * Usage lives in `aiUsage/{YYYY-MM}` (site-wide spend and reservations) and
@@ -64,8 +65,7 @@ export function firestoreUsageStore(db: Firestore = adminDb()): UsageStore {
 }
 
 export async function verifyIdToken(token: string): Promise<{ uid: string; emailVerified: boolean }> {
-  const decoded = await adminAuth().verifyIdToken(token);
-  return { uid: decoded.uid, emailVerified: decoded.email_verified === true };
+  return verifyFirebaseIdToken(token, { projectId: firebaseProjectId() });
 }
 
 export async function treeRole(treeId: string, uid: string, db: Firestore = adminDb()): Promise<'owner' | 'editor' | 'viewer' | null> {
@@ -146,13 +146,21 @@ export async function loadContextData(treeId: string, focusId: string, db: Fires
   return { focusId, persons, genealogy, relationships, sources };
 }
 
+/** Firestore is initialized on first use, so a bad token is rejected before admin credentials are touched. */
 export function serverAssistantDeps(config: AssistantDeps['config']): AssistantDeps {
-  const db = adminDb();
+  let db: Firestore | null = null;
+  let store: UsageStore | null = null;
+  const getDb = () => (db ??= adminDb());
+  const usage = () => (store ??= firestoreUsageStore(getDb()));
   return {
     config,
     verifyToken: verifyIdToken,
-    getRole: (treeId, uid) => treeRole(treeId, uid, db),
-    loadData: (treeId, personId) => loadContextData(treeId, personId, db),
-    usage: firestoreUsageStore(db),
+    getRole: (treeId, uid) => treeRole(treeId, uid, getDb()),
+    loadData: (treeId, personId) => loadContextData(treeId, personId, getDb()),
+    usage: {
+      reserve: (input) => usage().reserve(input),
+      settle: (input) => usage().settle(input),
+      monthSpent: (now) => usage().monthSpent(now),
+    },
   };
 }

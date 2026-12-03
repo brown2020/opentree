@@ -11,7 +11,7 @@ The assistant lives on each person page under **AI assistant** (owners and edito
 ```
 Browser (person page)
   └─ POST /api/ai/assistant  { treeId, personId, mode, question? }  + Firebase ID token
-       1. firebase-admin verifies the ID token (email must be verified)
+       1. the server verifies the Firebase ID token (RS256 against Google's keys, issuer/audience = project; email must be verified)
        2. caller must be the tree owner or an editor (trees/{id}.userId or members/{uid}.accessLevel)
        3. server loads the person's family neighbourhood from Firestore itself (≤ 3 links, ≤ 80 people)
        4. living people (no death record and born < 100 years ago, or flagged living) are replaced
@@ -22,7 +22,9 @@ Browser (person page)
        8. actual cost is recorded and the reservation released
 ```
 
-Code: `src/lib/ai/` (context, prompts, grounding, budget, the framework-free handler) and `src/lib/server/` (firebase-admin, Firestore usage store, data loading). The routes are in `src/app/api/ai/`.
+Code: `src/lib/ai/` (context, prompts, grounding, budget, the framework-free handler) and `src/lib/server/` (token verification, firebase-admin Firestore, usage store, data loading).
+
+Why tokens are not verified with `firebase-admin/auth`: its `jwks-rsa` dependency `require()`s the ESM-only `jose` package, which crashes on Vercel's Node runtime (`ERR_REQUIRE_ESM`). `src/lib/server/verifyIdToken.ts` makes the same checks Firebase documents for ID tokens, using `jose` directly. Firebase Admin is still used for all Firestore access, which is what needs the service account. The routes are in `src/app/api/ai/`.
 
 ## Environment variables (Vercel → Project → Settings → Environment Variables)
 

@@ -1,13 +1,12 @@
 import { cert, getApps, initializeApp, type App } from 'firebase-admin/app';
-import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 
 /**
- * Firebase Admin for server routes only (never imported by client code).
+ * Firebase Admin (Firestore only) for server routes; never imported by client
+ * code. ID tokens are verified in ./verifyIdToken, not with firebase-admin/auth.
  * Production uses a service account from FIREBASE_ADMIN_CLIENT_EMAIL and
  * FIREBASE_ADMIN_PRIVATE_KEY. Local development against the emulators needs
- * no credentials: firebase-admin honours FIRESTORE_EMULATOR_HOST and
- * FIREBASE_AUTH_EMULATOR_HOST.
+ * no credentials: firebase-admin honours FIRESTORE_EMULATOR_HOST.
  */
 function adminApp(): App {
   const existing = getApps().find((a) => a.name === 'opentree-admin');
@@ -25,8 +24,8 @@ function adminApp(): App {
   throw new Error('Firebase Admin credentials are not configured');
 }
 
-export function adminAuth() {
-  return getAuth(adminApp());
+export function firebaseProjectId(): string {
+  return process.env.FIREBASE_ADMIN_PROJECT_ID || process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || '';
 }
 
 export function adminDb() {

@@ -6,7 +6,7 @@ Read this file before making any changes. `spec.md` is the authoritative product
 
 OpenTree is a free, open-source (GNU AGPL v3) family tree web application. Users authenticate, create one or more trees, add people and relationships, upload photos and documents, and visualize connected pedigree charts. Data lives in Firebase (Auth, Firestore, Storage). The app is deployed on Vercel.
 
-Almost everything runs in the browser via the Firebase client SDK, protected by Firestore and Storage security rules. The only server code is: `src/proxy.ts` (cookie-based route redirects), `/api/session` (UI cookie), and the **AI research assistant** routes under `src/app/api/ai/`, which use the Firebase Admin SDK (server-only, `src/lib/server/`) and Vercel AI Gateway. See `docs/AI_ASSISTANT.md`.
+Almost everything runs in the browser via the Firebase client SDK, protected by Firestore and Storage security rules. The only server code is: `src/proxy.ts` (cookie-based route redirects), `/api/session` (UI cookie), and the **AI research assistant** routes under `src/app/api/ai/`, which use the Firebase Admin SDK for Firestore (server-only, `src/lib/server/`) and Vercel AI Gateway. See `docs/AI_ASSISTANT.md`.
 
 ## Product purpose
 
@@ -166,7 +166,7 @@ Unit tests run through Vitest with `npm test`. There is **no separate typecheck 
 Almost the entire app is client-side. Server code is limited to:
 - `src/proxy.ts`: cookie-based route redirects
 - `src/app/api/session`: sets the UI gate cookie
-- `src/app/api/ai/assistant` and `src/app/api/ai/status`: the AI research assistant. These verify the Firebase ID token with firebase-admin, allow only tree owners and editors, load and redact tree data server-side, and enforce the monthly AI budget and rate limits in the admin-only `aiUsage` collection
+- `src/app/api/ai/assistant` and `src/app/api/ai/status`: the AI research assistant. These verify the Firebase ID token (`src/lib/server/verifyIdToken.ts`, using jose, not firebase-admin/auth, which crashes on Vercel), allow only tree owners and editors, load and redact tree data server-side, and enforce the monthly AI budget and rate limits in the admin-only `aiUsage` collection
 - **No** `'use server'` actions
 
 Server-only modules live in `src/lib/server/` and must never be imported by client components. They hold the service account and bypass security rules. `src/lib/ai/` is pure, testable logic shared by the routes; client components may import its types only, plus `searchLinks`.
