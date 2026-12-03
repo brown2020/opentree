@@ -1,0 +1,70 @@
+import { expect, type Page } from '@playwright/test';
+
+/**
+ * Demo credentials come only from environment variables.
+ * Never hard-code, print, or log their values.
+ */
+export function demoLoginFromEnv(): { email: string; password: string } | null {
+  const email = process.env.E2E_EMAIL;
+  const password = process.env.E2E_PASSWORD;
+  if (!email || !password) return null;
+  return { email, password };
+}
+
+export function requireDemoLogin(): { email: string; password: string } {
+  const login = demoLoginFromEnv();
+  if (!login) {
+    throw new Error(
+      'E2E_EMAIL and E2E_PASSWORD must be set (GitHub Actions secrets or a local env file that is not committed).',
+    );
+  }
+  return login;
+}
+
+export async function signInWithDemoAccount(page: Page): Promise<void> {
+  const { email, password } = requireDemoLogin();
+  await page.goto('/login');
+  await expect(page.getByLabel('Email')).toBeVisible();
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password').fill(password);
+  await page.getByRole('button', { name: 'Sign In' }).click();
+  await page.waitForURL((url) => !url.pathname.startsWith('/login'), {
+    timeout: 30_000,
+  });
+  expect(page.url()).not.toMatch(/\/login/);
+}
+
+export function isVercelPreview(): boolean {
+  const base = process.env.PLAYWRIGHT_BASE_URL ?? '';
+  return /\.vercel\.app/i.test(base);
+}
+
+export function hasEmailInbox(): boolean {
+  return Boolean(process.env.E2E_MAILBOX);
+}
+
+/** Open the demo tree without creating a new one. Prefers E2E_TREE_ID, then the QA tree name. */
+export async function openDemoTree(page: Page): Promise<void> {
+  const treeId = process.env.E2E_TREE_ID;
+  if (treeId) {
+    await page.goto(`/tree/${treeId}`);
+    await expect(page).toHaveURL(/\/tree\//);
+    return;
+  }
+  await page.goto('/dashboard');
+  const name = process.env.E2E_TREE_NAME ?? 'QA Tree 1102b';
+  const treeLink = page.getByRole('link', { name: new RegExp(name, 'i') });
+  if ((await treeLink.count()) === 0) {
+    throw new Error(
+      `No tree named "${name}" was visible. Set E2E_TREE_ID or E2E_TREE_NAME (values stay in env; do not commit them).`,
+    );
+  }
+  await treeLink.first().click();
+  await expect(page).toHaveURL(/\/tree\//);
+}
+
+export async function signOutFromHeader(page: Page): Promise<void> {
+  await page.locator('header button[aria-haspopup="true"]').click();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL(/\/login/, { timeout: 15_000 });
+}

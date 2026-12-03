@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
+    "test:e2e": "playwright test",
     "typecheck": "tsc --noEmit",
     "gedcom:synthetic": "tsx scripts/gedcom-synthetic.ts",
     "gedcom:inspect": "tsx scripts/gedcom-inspect.ts",
@@ -37,6 +38,7 @@
     "zustand": "^5.0.16"
   },
   "devDependencies": {
+    "@playwright/test": "^1.63.0",
     "@tailwindcss/postcss": "^4.3.4",
     "@types/d3-selection": "^3.0.12",
     "@types/d3-transition": "^3.0.9",

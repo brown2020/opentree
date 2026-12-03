@@ -1,0 +1,110 @@
+name: E2E
+
+# New workflow. Do not edit ci.yml. Lint, typecheck, unit tests, and the
+# production build stay in the existing CI workflow.
+
+on:
+  pull_request:
+  push:
+    branches: [dev, main]
+  workflow_dispatch:
+
+concurrency:
+  group: e2e-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  deployments: read
+
+jobs:
+  playwright-local:
+    name: Playwright (local)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Run Playwright against the local dev server
+        env:
+          CI: true
+          NEXT_PUBLIC_FIREBASE_API_KEY: ${{ secrets.NEXT_PUBLIC_FIREBASE_API_KEY }}
+          NEXT_PUBLIC_FIREBASE_APP_ID: ${{ secrets.NEXT_PUBLIC_FIREBASE_APP_ID }}
+          NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ${{ secrets.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN }}
+          NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID: ${{ secrets.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID }}
+          NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID }}
+          NEXT_PUBLIC_FIREBASE_PROJECT_ID: ${{ secrets.NEXT_PUBLIC_FIREBASE_PROJECT_ID }}
+          NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: ${{ secrets.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET }}
+          # Names TBD with DEV · Secrets if Steve wants different secret names.
+          E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
+          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+          E2E_TREE_ID: ${{ secrets.E2E_TREE_ID }}
+          E2E_TREE_NAME: ${{ secrets.E2E_TREE_NAME }}
+          E2E_MAILBOX: ${{ secrets.E2E_MAILBOX }}
+        run: npm run test:e2e
+
+  playwright-preview:
+    name: Playwright (Vercel preview)
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/dev')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Wait for the Vercel preview URL
+        id: preview
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+        run: |
+          set -euo pipefail
+          url=""
+          for _ in $(seq 1 40); do
+            payload=$(curl -sS -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${{ github.repository }}/deployments?sha=$SHA&per_page=10")
+            dep_id=$(printf '%s' "$payload" | jq -r 'if type=="array" and length>0 then .[0].id else empty end')
+            if [ -n "$dep_id" ]; then
+              st=$(curl -sS -H "Authorization: Bearer $GH_TOKEN" \
+                -H "Accept: application/vnd.github+json" \
+                "https://api.github.com/repos/${{ github.repository }}/deployments/$dep_id/statuses")
+              url=$(printf '%s' "$st" | jq -r 'if type=="array" and length>0 then .[0].environment_url // .[0].target_url // empty else empty end')
+            fi
+            if [ -n "$url" ]; then
+              headers=()
+              if [ -n "${VERCEL_AUTOMATION_BYPASS_SECRET:-}" ]; then
+                headers+=(-H "x-vercel-protection-bypass: $VERCEL_AUTOMATION_BYPASS_SECRET")
+              fi
+              code=$(curl -sS -o /dev/null -w '%{http_code}' "${headers[@]}" "$url" || true)
+              if [ "$code" = "200" ] || [ "$code" = "301" ] || [ "$code" = "302" ] || [ "$code" = "303" ] || [ "$code" = "307" ] || [ "$code" = "308" ]; then
+                echo "url=$url" >> "$GITHUB_OUTPUT"
+                echo "Preview is reachable (HTTP $code)."
+                exit 0
+              fi
+            fi
+            sleep 15
+          done
+          echo "Timed out waiting for a Vercel preview of $SHA" >&2
+          exit 1
+      - name: Run Playwright against the Vercel preview
+        env:
+          CI: true
+          PLAYWRIGHT_BASE_URL: ${{ steps.preview.outputs.url }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+          E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
+          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+          E2E_TREE_ID: ${{ secrets.E2E_TREE_ID }}
+          E2E_TREE_NAME: ${{ secrets.E2E_TREE_NAME }}
+          E2E_MAILBOX: ${{ secrets.E2E_MAILBOX }}
+        run: npm run test:e2e

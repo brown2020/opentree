@@ -49,3 +49,7 @@ ui-debug.log
 *.ged
 *.GED
 *.gedcom
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
