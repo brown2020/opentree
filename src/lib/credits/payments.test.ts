@@ -23,8 +23,8 @@ const code = (fn: () => unknown) => {
 
 describe('credit config (BotMuseum tiers)', () => {
   it('maps pack prices to credits and falls back to 1 cent = 0.1 credit', () => {
-    expect(CREDIT_PACKS.map((p) => [p.amountCents, p.credits])).toEqual([[999, 1000], [1999, 1500], [4999, 5000], [9999, 10000]]);
-    expect(calculateCredits(1999)).toBe(1500);
+    expect(CREDIT_PACKS.map((p) => [p.amountCents, p.credits])).toEqual([[999, 1000], [1999, 2000], [4999, 5000], [9999, 10000]]);
+    expect(calculateCredits(1999)).toBe(2000);
     expect(calculateCredits(500)).toBe(50);
     expect(isAllowedAmount(999)).toBe(true);
     expect(isAllowedAmount(1000)).toBe(false);

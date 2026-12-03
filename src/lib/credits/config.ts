@@ -16,10 +16,10 @@ export const PAYMENT_TIERS = {
 
 export const ALLOWED_PAYMENT_AMOUNTS: readonly number[] = Object.values(PAYMENT_TIERS);
 
-/** Credits per pack (BotMuseum CREDITS_PER_TIER). */
+/** Credits per pack (BotMuseum CREDITS_PER_TIER, except Top-Up: 2,000 rather than 1,500, so it is not worse value than Starter). */
 export const CREDITS_PER_TIER: Record<number, number> = {
   [PAYMENT_TIERS.BASIC]: 1000,
-  [PAYMENT_TIERS.STANDARD]: 1500,
+  [PAYMENT_TIERS.STANDARD]: 2000,
   [PAYMENT_TIERS.PREMIUM]: 5000,
   [PAYMENT_TIERS.ENTERPRISE]: 10000,
 };

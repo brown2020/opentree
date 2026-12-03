@@ -100,10 +100,10 @@ describe('confirmPayment (BotMuseum confirm-payment flow)', () => {
   it('grants credits once, however many times it is confirmed', async () => {
     const { d, store } = deps();
     const first = await confirmPayment(auth(), { paymentIntentId: 'pi_paid12345' }, d);
-    expect(first).toMatchObject({ status: 200, body: { creditsAdded: 1500, balance: 2500, alreadyConfirmed: false } });
+    expect(first).toMatchObject({ status: 200, body: { creditsAdded: 2000, balance: 3000, alreadyConfirmed: false } });
     const again = await Promise.all([1, 2, 3].map(() => confirmPayment(auth(), { paymentIntentId: 'pi_paid12345' }, d)));
-    for (const r of again) expect(r).toMatchObject({ status: 200, body: { alreadyConfirmed: true, balance: 2500 } });
-    expect(store.balances.get('u1')).toBe(2500);
+    for (const r of again) expect(r).toMatchObject({ status: 200, body: { alreadyConfirmed: true, balance: 3000 } });
+    expect(store.balances.get('u1')).toBe(3000);
   });
 
   it('refuses another user’s payment, unpaid intents, and unknown IDs', async () => {

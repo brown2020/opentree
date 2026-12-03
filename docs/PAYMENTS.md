@@ -6,7 +6,7 @@ The design copies **BotMuseum** (`brown2020/botmuseumai`) as closely as fits Ope
 
 | BotMuseum | OpenTree |
 |---|---|
-| `src/constants/limits.ts`: `PAYMENT_TIERS`, `CREDITS_PER_TIER`, `DEFAULT_CREDIT_RATE` | `src/lib/credits/config.ts` (same tiers and rates) |
+| `src/constants/limits.ts`: `PAYMENT_TIERS`, `CREDITS_PER_TIER`, `DEFAULT_CREDIT_RATE` | `src/lib/credits/config.ts` (same tiers and rates, except Top-Up is 2,000 credits) |
 | `src/lib/profile/server-profile.ts`: `INITIAL_FREE_CREDITS = 1000` | `DEFAULT_FREE_CREDITS = 1000`, created on first use |
 | `src/lib/payments/actions.ts`: `createPaymentIntent` (server action) | `POST /api/credits/payment-intent` (Bearer ID token, same metadata idea) |
 | `src/components/shared/PaymentCheckoutPage.tsx` with Stripe Elements | `src/components/credits/CheckoutPanel.tsx` at `/credits/checkout` |
@@ -28,11 +28,11 @@ Differences from BotMuseum, on purpose:
 | Pack | Price | Credits |
 |---|---|---|
 | Starter | $9.99 | 1,000 |
-| Top-Up | $19.99 | 1,500 |
+| Top-Up | $19.99 | 2,000 |
 | Researcher | $49.99 | 5,000 |
 | Credit Pack | $99.99 | 10,000 |
 
-These are BotMuseum's tiers unchanged. Note that BotMuseum's $19.99 tier gives fewer credits per dollar than $9.99; consider 2,000 credits. To change it, edit `CREDITS_PER_TIER` in `src/lib/credits/config.ts`.
+These are BotMuseum's tiers, except Top-Up: BotMuseum gives 1,500 credits for $19.99 (fewer per dollar than $9.99), and OpenTree gives 2,000. To change a pack, edit `CREDITS_PER_TIER` in `src/lib/credits/config.ts`.
 
 - **Free credits:** 1,000 per account, granted the first time the account's balance is read. Override with `AI_FREE_CREDITS`; this only affects accounts created afterwards.
 - **Cost per assistant request:**
