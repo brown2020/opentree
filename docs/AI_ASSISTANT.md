@@ -16,7 +16,7 @@ Browser (person page)
        3. server loads the person's family neighbourhood from Firestore itself (≤ 3 links, ≤ 80 people)
        4. living people (no death record and born < 100 years ago, or flagged living) are replaced
           by "[living person]" with only their relationship; their names are scrubbed from notes
-       5. budget + rate limit are checked and the worst-case cost is reserved (Firestore transaction)
+       5. the request's credits are taken; then budget + rate limit are checked and the worst-case cost is reserved (Firestore transactions)
        6. AI SDK generateText → Vercel AI Gateway → model, with a JSON schema for the answer
        7. citations are checked against the data; years and proper nouns that are not in the tree are flagged
        8. actual cost is recorded and the reservation released
@@ -41,6 +41,10 @@ Why tokens are not verified with `firebase-admin/auth`: its `jwks-rsa` dependenc
 Set them for **Preview** (to test on the `dev` preview) and **Production** (when promoting to `main`). Redeploy after adding them.
 
 The service account bypasses Firestore rules, so it only ever runs on the server. Never prefix these with `NEXT_PUBLIC_` and never commit them.
+
+## Credits
+
+Each assistant request costs credits: ask 10, research steps 15, story 20. Everyone starts with 1,000 free credits and can buy more with Stripe. Credits are taken before the model call and refunded if the request fails or the monthly cap blocks it. See `docs/PAYMENTS.md`.
 
 ## The $20/month spend cap
 

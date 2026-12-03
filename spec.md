@@ -76,6 +76,7 @@ OpenTree is a fully client-rendered Next.js app. Users authenticate via Firebase
 | Relationship calculator | ✅ | Common ancestors; greats, cousins N× removed, half, step, in-law; path of people with plain-English steps; relationship to home person on person pages |
 | Evidence grading | ✅ | Per-fact strong / moderate / weak / unsourced from source type, independence, and QUAY; family trees never count as evidence |
 | AI research assistant | ✅ | Person page tab for owners and editors: questions answered from tree data with fact citations, next research steps plus free record-search links, and life-story polish. Living people are redacted server-side; flags invented years and names; $20/month cap and per-user rate limits; disabled without `AI_GATEWAY_API_KEY` (see `docs/AI_ASSISTANT.md`) |
+| AI credits | ✅ | 1,000 free credits; assistant requests cost 10/15/20; credit packs via Stripe (BotMuseum's tiers and flow: PaymentIntent + Elements, server confirmation, plus a `payment_intent.succeeded` webhook), granted idempotently; balances written only by the server (see `docs/PAYMENTS.md`) |
 | Life story | ✅ | Narrative generated only from tree facts, footnoted to the person's sources; lists gaps instead of guessing |
 | Person detail tabs | ✅ | Overview (facts & events timeline, family panel, notes, sources, media links), Photos, Documents, Timeline |
 | Photo gallery | ✅ | Upload, lightbox, set profile photo, delete |
@@ -352,6 +353,7 @@ These are intentionally **not** on the roadmap (see `competitor-analysis.md` for
 | Document | Purpose |
 |----------|---------|
 | [AGENTS.md](./AGENTS.md) | Agent/developer instructions |
+| [docs/PAYMENTS.md](./docs/PAYMENTS.md) | AI credits, Stripe setup, webhook, and test steps |
 | [docs/AI_ASSISTANT.md](./docs/AI_ASSISTANT.md) | AI assistant setup, env vars, spend cap, privacy, and testing |
 | [docs/ROADMAP.md](./docs/ROADMAP.md) | Gap analysis vs Ancestry and MyHeritage, and the ordered roadmap |
 | [competitor-analysis.md](./competitor-analysis.md) | Archived Ancestry.com market research |

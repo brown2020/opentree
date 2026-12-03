@@ -167,6 +167,7 @@ Almost the entire app is client-side. Server code is limited to:
 - `src/proxy.ts`: cookie-based route redirects
 - `src/app/api/session`: sets the UI gate cookie
 - `src/app/api/ai/assistant` and `src/app/api/ai/status`: the AI research assistant. These verify the Firebase ID token (`src/lib/server/verifyIdToken.ts`, using jose, not firebase-admin/auth, which crashes on Vercel), allow only tree owners and editors, load and redact tree data server-side, and enforce the monthly AI budget and rate limits in the admin-only `aiUsage` collection
+- `src/app/api/credits`, `src/app/api/credits/payment-intent`, `src/app/api/credits/confirm`, and `src/app/api/stripe/webhook`: AI credits and Stripe payments (BotMuseum's pattern; see `docs/PAYMENTS.md`). Credits are granted only from a verified Stripe PaymentIntent, idempotently by PaymentIntent ID, and only the server writes balances
 - **No** `'use server'` actions
 
 Server-only modules live in `src/lib/server/` and must never be imported by client components. They hold the service account and bypass security rules. `src/lib/ai/` is pure, testable logic shared by the routes; client components may import its types only, plus `searchLinks`.
@@ -215,7 +216,7 @@ No automated integration tests. Unit tests run via Vitest (`npm test`) for auth 
 | `src/components/tree/FamilyTree.tsx` | Large D3 component; easy to break zoom/pan/selection |
 | `firebase.json` | Contains project-specific bucket name |
 | `.env.local` | Secrets; never commit (gitignored) |
-| `src/lib/server/`, `src/app/api/ai/` | Firebase Admin (bypasses rules) and AI spend; keep the auth, role, living-person redaction, and budget checks intact |
+| `src/lib/server/`, `src/app/api/ai/`, `src/app/api/credits/`, `src/app/api/stripe/` | Firebase Admin (bypasses rules), AI spend, and money; keep the auth, role, living-person redaction, budget, and idempotent credit-grant checks intact |
 
 ## Environment variables
 
@@ -230,6 +231,8 @@ NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID
 NEXT_PUBLIC_FIREBASE_APP_ID
 NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID
 ```
+
+Payments (see `docs/PAYMENTS.md`): `STRIPE_SECRET_KEY`, `NEXT_PUBLIC_STRIPE_KEY`, `STRIPE_WEBHOOK_SECRET`, and optionally `NEXT_PUBLIC_STRIPE_PRODUCT_NAME`, `AI_FREE_CREDITS`, `AI_CREDITS_ASK`, `AI_CREDITS_RESEARCH`, and `AI_CREDITS_STORY`. Without the Stripe keys, purchases show "Payments are not configured".
 
 Server-only (AI assistant; set in Vercel, never `NEXT_PUBLIC_`): `AI_GATEWAY_API_KEY`, `FIREBASE_ADMIN_CLIENT_EMAIL`, `FIREBASE_ADMIN_PRIVATE_KEY`, and optionally `FIREBASE_ADMIN_PROJECT_ID`, `AI_GATEWAY_MODEL`, `AI_MONTHLY_BUDGET_USD` (≤ 20), and `AI_ASSISTANT_DISABLED`. Without them the assistant shows a disabled state. Local-only: `AI_FAKE_MODEL=1` with the emulators.
 

@@ -99,7 +99,7 @@ NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=
 NEXT_PUBLIC_FIREBASE_APP_ID=
 ```
 
-Optional, server-only (AI research assistant; see [docs/AI_ASSISTANT.md](docs/AI_ASSISTANT.md)): `AI_GATEWAY_API_KEY`, `FIREBASE_ADMIN_CLIENT_EMAIL`, `FIREBASE_ADMIN_PRIVATE_KEY`, and optionally `AI_GATEWAY_MODEL` and `AI_MONTHLY_BUDGET_USD` (capped at 20). Without them, the assistant tab shows a disabled message and everything else works.
+Optional, server-only (AI research assistant; see [docs/AI_ASSISTANT.md](docs/AI_ASSISTANT.md)): `AI_GATEWAY_API_KEY`, `FIREBASE_ADMIN_CLIENT_EMAIL`, `FIREBASE_ADMIN_PRIVATE_KEY`, and optionally `AI_GATEWAY_MODEL` and `AI_MONTHLY_BUDGET_USD` (capped at 20). Without them, the assistant tab shows a disabled message and everything else works. Assistant requests use credits (1,000 free per account). To sell more, set `STRIPE_SECRET_KEY`, `NEXT_PUBLIC_STRIPE_KEY`, and `STRIPE_WEBHOOK_SECRET` (see [docs/PAYMENTS.md](docs/PAYMENTS.md)).
 
 Put values in `.env.local` only. `config.ts` initializes Firebase when `apiKey` is present. CI may also define `NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID`; it is not read by application config today.
 
