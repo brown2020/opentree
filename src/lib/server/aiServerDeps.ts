@@ -8,6 +8,8 @@ import { EMPTY_MONTH, EMPTY_USER, committedUsd, monthKey, reserve, settle, type 
 import type { AssistantDeps, UsageStore } from '@/lib/ai/assistant';
 import { adminDb, firebaseProjectId } from './firebaseAdmin';
 import { verifyFirebaseIdToken } from './verifyIdToken';
+import { firestoreCreditStore } from './creditStore';
+import { getCreditSettings } from '@/lib/credits/config';
 
 /**
  * Usage lives in `aiUsage/{YYYY-MM}` (site-wide spend and reservations) and
@@ -152,9 +154,11 @@ export function serverAssistantDeps(config: AssistantDeps['config']): AssistantD
   let store: UsageStore | null = null;
   const getDb = () => (db ??= adminDb());
   const usage = () => (store ??= firestoreUsageStore(getDb()));
+  const credits = getCreditSettings();
   return {
     config,
     verifyToken: verifyIdToken,
+    credits: { store: firestoreCreditStore(credits.freeCredits), costs: credits.costs },
     getRole: (treeId, uid) => treeRole(treeId, uid, getDb()),
     loadData: (treeId, personId) => loadContextData(treeId, personId, getDb()),
     usage: {

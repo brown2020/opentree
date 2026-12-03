@@ -1,6 +1,8 @@
 import { generateText, Output, type LanguageModel } from 'ai';
 import { z } from 'zod';
 import type { AiConfig } from './config';
+import type { CreditStore } from '@/lib/credits/payments';
+import type { CreditedMode } from '@/lib/credits/config';
 import { buildAiContext, type AiContext, type AiContextInput } from './context';
 import { estimateCostUsd, estimateTokens, type ReserveResult } from './budget';
 import { checkGrounding, filterCitations } from './grounding';
@@ -38,6 +40,8 @@ export interface AssistantDeps {
   /** Everything needed to build the context, loaded server-side; null if the person is not in the tree. */
   loadData(treeId: string, personId: string): Promise<AiContextInput | null>;
   usage: UsageStore;
+  /** Per-user credits; each request costs `costs[mode]`. Omit to run without credits (tests, local tools). */
+  credits?: { store: CreditStore; costs: Record<CreditedMode, number> };
   /** Defaults to the configured gateway model string. */
   modelFor?(mode: AssistantMode, context: AiContext): LanguageModel | Promise<LanguageModel>;
   now?(): number;
@@ -62,15 +66,17 @@ export interface AssistantSuccess {
   livingWithheld: number;
   model: string;
   usage: { costUsd: number; monthSpentUsd: number; capUsd: number };
+  /** Credits taken for this request and the balance after it. */
+  credits?: { charged: number; balance: number };
 }
 
 export type AssistantResponse =
   | { status: 200; body: AssistantSuccess }
-  | { status: number; body: { code: string; message: string; retryAfterSeconds?: number } };
+  | { status: number; body: { code: string; message: string; retryAfterSeconds?: number; balance?: number; cost?: number } };
 
-const fail = (status: number, code: string, message: string, retryAfterSeconds?: number): AssistantResponse => ({
+const fail = (status: number, code: string, message: string, retryAfterSeconds?: number, extra: { balance?: number; cost?: number } = {}): AssistantResponse => ({
   status,
-  body: { code, message, ...(retryAfterSeconds ? { retryAfterSeconds } : {}) },
+  body: { code, message, ...(retryAfterSeconds ? { retryAfterSeconds } : {}), ...extra },
 });
 
 const SCHEMAS = { ask: askSchema, research: researchSchema, story: storySchema } as const;
@@ -119,8 +125,24 @@ export async function runAssistant(authorization: string | null, rawBody: unknow
   const maxCostUsd = estimateCostUsd(config.model, inputEstimate, maxOutput);
   const requestId = deps.newRequestId?.() ?? `${now}-${Math.random().toString(36).slice(2, 10)}`;
 
+  let charged: { charged: number; balance: number } | undefined;
+  if (deps.credits) {
+    const cost = deps.credits.costs[req.mode];
+    const debit = await deps.credits.store.debit(user.uid, cost, requestId);
+    if (!debit.ok) {
+      return fail(402, 'insufficient_credits', `This request needs ${cost} credits and you have ${debit.balance}. Buy more credits to keep using the assistant.`, undefined, { balance: debit.balance, cost });
+    }
+    charged = { charged: cost, balance: debit.balance };
+  }
+  const refundCredits = async () => {
+    if (deps.credits && charged) await deps.credits.store.refund(user.uid, requestId).catch(() => undefined);
+  };
+
   const held = await deps.usage.reserve({ uid: user.uid, requestId, maxCostUsd, capUsd: config.monthlyBudgetUsd, now });
-  if (!held.ok) return fail(429, held.code, held.message, held.retryAfterSeconds);
+  if (!held.ok) {
+    await refundCredits();
+    return fail(429, held.code, held.message, held.retryAfterSeconds);
+  }
 
   let costUsd = 0;
   let inputTokens = 0;
@@ -151,6 +173,7 @@ export async function runAssistant(authorization: string | null, rawBody: unknow
         livingWithheld: context.livingCount,
         model: config.model,
         usage: { costUsd, monthSpentUsd, capUsd: config.monthlyBudgetUsd },
+        ...(charged ? { credits: charged } : {}),
       },
     };
   } catch (error) {
@@ -164,6 +187,8 @@ export async function runAssistant(authorization: string | null, rawBody: unknow
       costUsd = maxCostUsd;
     }
     await deps.usage.settle({ uid: user.uid, requestId, costUsd, inputTokens, outputTokens, now }).catch(() => undefined);
+    // The user gets nothing from a failed request, so they keep their credits even when the provider billed us.
+    await refundCredits();
     return mapError(error);
   }
 }

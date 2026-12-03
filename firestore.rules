@@ -40,6 +40,33 @@ service cloud.firestore {
           !request.resource.data.diff(resource.data).affectedKeys().hasAny(['photoURL'])
           || !request.resource.data.keys().hasAny(['photoURL'])
         );
+
+      // ── Credits (AI assistant) ──────────────────────────────────
+      // Balances, purchases, and the debit ledger are written only by the
+      // server (Admin SDK) after a verified Stripe payment or an assistant
+      // request. The owner may read them; no client may write them.
+      match /billing/{docId} {
+        allow get: if isAuthenticated() && request.auth.uid == userId && docId == 'credits';
+        allow list, write: if false;
+      }
+      match /payments/{paymentId} {
+        allow read: if isAuthenticated() && request.auth.uid == userId;
+        allow write: if false;
+      }
+      match /creditLedger/{entryId} {
+        allow read: if isAuthenticated() && request.auth.uid == userId;
+        allow write: if false;
+      }
+    }
+
+    // Global payment records (duplicate-credit guard): server only.
+    match /payments/{paymentId} {
+      allow read, write: if false;
+    }
+
+    // AI spend counters: server only.
+    match /aiUsage/{document=**} {
+      allow read, write: if false;
     }
 
     // Invite lookup: uid and display name only, never a Storage token.

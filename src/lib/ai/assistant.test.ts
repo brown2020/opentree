@@ -4,6 +4,7 @@ import { runAssistant, type AssistantDeps, type UsageStore } from './assistant';
 import { EMPTY_MONTH, EMPTY_USER, committedUsd, reserve, settle, type MonthUsage, type UserUsage } from './budget';
 import { getAiConfig } from './config';
 import { fixtureInput, FIXTURE_NOW } from './testFixture';
+import { memoryCreditStore } from '@/lib/credits/memoryStore';
 
 function memoryUsage(start: Partial<MonthUsage> = {}): UsageStore & { month: MonthUsage; users: Map<string, UserUsage> } {
   const store = { month: { ...EMPTY_MONTH, ...start }, users: new Map<string, UserUsage>() };
@@ -160,5 +161,39 @@ describe('runAssistant limits and errors', () => {
   it('reports unreadable model output', async () => {
     const res = await runAssistant('Bearer good', ask, deps({}, jsonModel({ wrong: true })));
     expect(res).toMatchObject({ status: 502, body: { code: 'bad_output' } });
+  });
+});
+
+describe('runAssistant credits', () => {
+  const costs = { ask: 10, research: 15, story: 20 };
+
+  it('charges credits per request and reports the balance', async () => {
+    const store = memoryCreditStore(25);
+    const d = deps({ credits: { store, costs } });
+    const res = await runAssistant('Bearer good', ask, d);
+    if (res.status !== 200 || !('mode' in res.body)) throw new Error('expected success');
+    expect(res.body.credits).toEqual({ charged: 10, balance: 15 });
+    const second = await runAssistant('Bearer good', { treeId: 't1', personId: 'I1', mode: 'story' }, d);
+    expect(second).toMatchObject({ status: 402, body: { code: 'insufficient_credits', balance: 15, cost: 20 } });
+    expect(store.balances.get('u1')).toBe(15);
+  });
+
+  it('refunds credits when the model fails or the monthly cap blocks the request', async () => {
+    const store = memoryCreditStore(100);
+    const failing = new MockLanguageModelV4({ doGenerate: async () => { throw Object.assign(new Error('boom'), { statusCode: 500 }); } });
+    expect((await runAssistant('Bearer good', ask, deps({ credits: { store, costs } }, failing))).status).toBe(502);
+    expect(store.balances.get('u1')).toBe(100);
+    const capped = await runAssistant('Bearer good', ask, deps({ credits: { store, costs }, usage: memoryUsage({ costUsd: 19.999 }) }));
+    expect(capped).toMatchObject({ status: 429, body: { code: 'budget_exhausted' } });
+    expect(store.balances.get('u1')).toBe(100);
+  });
+
+  it('does not charge viewers, unknown people, or living people', async () => {
+    const store = memoryCreditStore(100);
+    await runAssistant('Bearer viewer', ask, deps({ credits: { store, costs } }));
+    await runAssistant('Bearer good', { ...ask, personId: 'missing' }, deps({ credits: { store, costs } }));
+    await runAssistant('Bearer good', { ...ask, personId: 'I5' }, deps({ credits: { store, costs } }));
+    expect(store.balances.get('u1') ?? 100).toBe(100);
+    expect(store.ledger.size).toBe(0);
   });
 });
