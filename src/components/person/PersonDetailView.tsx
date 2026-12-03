@@ -8,9 +8,11 @@ import { TimelineView } from '@/components/person/TimelineView';
 import { PersonDetailHeader } from '@/components/person/PersonDetailHeader';
 import { PersonOverviewTab } from '@/components/person/PersonOverviewTab';
 import { PersonDetailModals } from '@/components/person/PersonDetailModals';
+import { AiAssistantPanel } from '@/components/person/AiAssistantPanel';
+import { lifeStoryToText } from '@/lib/person/lifeStory';
 
 export function PersonDetailView({ ctx }: { ctx: UiCtx }) {
-  const { treeId, tree, person, personId, activeTab, showFullDetails } = ctx;
+  const { treeId, tree, person, personId, activeTab, showFullDetails, canEdit, lifeStory, sourceGroups } = ctx;
   return (
     <div className="mx-auto max-w-5xl">
       <PersonDetailHeader ctx={ctx} />
@@ -25,6 +27,14 @@ export function PersonDetailView({ ctx }: { ctx: UiCtx }) {
 
       {showFullDetails && activeTab === 'timeline' && (
         <TimelineView treeId={treeId} personId={personId} />
+      )}
+
+      {showFullDetails && canEdit && activeTab === 'assistant' && (
+        <AiAssistantPanel
+          treeId={treeId}
+          person={person}
+          draftStory={lifeStory ? lifeStoryToText(lifeStory, sourceGroups) : undefined}
+        />
       )}
 
       <PersonDetailModals ctx={ctx} />

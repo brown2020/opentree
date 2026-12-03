@@ -6,8 +6,8 @@ import { createPerson } from '@/lib/firebase/firestore';
 import { addRelationship as addRelationshipFn } from '@/lib/firebase/relationships';
 import type { Person, RelationshipType } from '@/lib/types';
 import type { PersonSchemaFormData } from '@/lib/utils/validation';
+import type { PersonTab } from './buildPersonDetailCtx';
 
-type PersonTab = 'overview' | 'photos' | 'documents' | 'timeline';
 
 export function usePersonDetailActions(opts: {
   treeId: string | null;

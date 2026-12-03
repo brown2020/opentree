@@ -11,7 +11,7 @@ import { useTreePrivacy } from '@/lib/hooks/useTreePrivacy';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { usePersonRelations } from '@/lib/hooks/usePersonRelations';
 import { usePersonDetailActions } from '@/lib/hooks/usePersonDetailActions';
-import { buildPersonDetailCtx } from '@/lib/hooks/buildPersonDetailCtx';
+import { buildPersonDetailCtx, type PersonTab } from '@/lib/hooks/buildPersonDetailCtx';
 import { usePersonGenealogy } from '@/lib/hooks/usePersonGenealogy';
 import { useTimeline } from '@/lib/hooks/useTimeline';
 import { buildFamilyIndex } from '@/lib/tree/familyIndex';
@@ -19,7 +19,6 @@ import { buildLifeEvents, collectSources } from '@/lib/person/lifeEvents';
 import { buildLifeStory } from '@/lib/person/lifeStory';
 import { describeRelationship } from '@/lib/utils/relationshipCalculator';
 
-type PersonTab = 'overview' | 'photos' | 'documents' | 'timeline';
 
 export function usePersonDetailModel() {
   const params = useParams()!;
@@ -27,7 +26,7 @@ export function usePersonDetailModel() {
   const personId = params.personId as string;
   const treeId = searchParams.get('tree');
   const tabParam = searchParams.get('tab') as PersonTab | null;
-  const activeTab: PersonTab = ['overview', 'photos', 'documents', 'timeline'].includes(tabParam as string)
+  const activeTab: PersonTab = ['overview', 'photos', 'documents', 'timeline', 'assistant'].includes(tabParam as string)
     ? (tabParam as PersonTab)
     : 'overview';
 
