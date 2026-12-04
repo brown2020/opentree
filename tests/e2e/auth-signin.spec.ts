@@ -38,6 +38,6 @@ test('demo account can sign in with email and password', async ({ page }) => {
   await signInWithDemoAccount(page);
   await expect(page).not.toHaveURL(/\/login/);
   await expect(
-    page.getByRole('heading', { level: 1 }).or(page.getByRole('button', { name: 'New Tree' })),
+    page.getByRole('heading', { level: 1 }).or(page.getByRole('button', { name: 'New Tree' })).first(),
   ).toBeVisible();
 });

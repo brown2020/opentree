@@ -28,25 +28,18 @@ jobs:
         with:
           node-version: "24"
           cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - name: Run Playwright against the local dev server
+      # Demo Firebase config is set by tests/e2e/run-local.mjs against the
+      # emulators (demo- project). Real E2E_* secrets are for the preview job only.
+      - name: Run Playwright against the local dev server and Firebase emulators
         env:
           CI: true
-          NEXT_PUBLIC_FIREBASE_API_KEY: ${{ secrets.NEXT_PUBLIC_FIREBASE_API_KEY }}
-          NEXT_PUBLIC_FIREBASE_APP_ID: ${{ secrets.NEXT_PUBLIC_FIREBASE_APP_ID }}
-          NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ${{ secrets.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN }}
-          NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID: ${{ secrets.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID }}
-          NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID }}
-          NEXT_PUBLIC_FIREBASE_PROJECT_ID: ${{ secrets.NEXT_PUBLIC_FIREBASE_PROJECT_ID }}
-          NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: ${{ secrets.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET }}
-          # Names TBD with DEV · Secrets if Steve wants different secret names.
-          E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
-          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
-          E2E_TREE_ID: ${{ secrets.E2E_TREE_ID }}
-          E2E_TREE_NAME: ${{ secrets.E2E_TREE_NAME }}
-          E2E_MAILBOX: ${{ secrets.E2E_MAILBOX }}
-        run: npm run test:e2e
+        run: npm run test:e2e:local
 
   playwright-preview:
     name: Playwright (Vercel preview)

@@ -54,6 +54,8 @@ export async function openDemoTree(page: Page): Promise<void> {
   await page.goto('/dashboard');
   const name = process.env.E2E_TREE_NAME ?? 'QA Tree 1102b';
   const treeLink = page.getByRole('link', { name: new RegExp(name, 'i') });
+  // The dashboard loads its trees asynchronously, so wait for the link instead of counting once.
+  await treeLink.first().waitFor({ state: 'visible', timeout: 20_000 }).catch(() => undefined);
   if ((await treeLink.count()) === 0) {
     throw new Error(
       `No tree named "${name}" was visible. Set E2E_TREE_ID or E2E_TREE_NAME (values stay in env; do not commit them).`,

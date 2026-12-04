@@ -2,7 +2,6 @@ import { expect, test } from '@playwright/test';
 import {
   demoLoginFromEnv,
   hasEmailInbox,
-  isVercelPreview,
   openDemoTree,
   signInWithDemoAccount,
   signOutFromHeader,
@@ -116,7 +115,8 @@ test.describe('signed-in QA cases', () => {
   }) => {
     await signInWithDemoAccount(page);
     await openDemoTree(page);
-    await page.getByRole('button', { name: /^pedigree$/i }).click();
+    // The parent-child / spouse legend belongs to the "Connected" view (the former pedigree view).
+    await page.getByRole('tab', { name: /^connected$/i }).click();
     await expect(page.getByText(/parent-child/i)).toBeVisible();
     await expect(page.getByText(/^spouse$/i).or(page.getByText(/spouse/i)).first()).toBeVisible();
     const child = page.getByText(/\bAnnie\b/).first();
@@ -150,30 +150,26 @@ test.describe('signed-in QA cases', () => {
     await expect(page.getByText(/invalid email or password|invalid credential/i)).toHaveCount(0);
   });
 
-  test('OT-011: Add Parent picker does not list people who are already parents (unverified)', async ({
+  test('OT-011: Add Parent picker refuses people who are already parents (unverified)', async ({
     page,
   }) => {
     await signInWithDemoAccount(page);
     await openDemoTree(page);
     // Annie is the child with parents Bob and Carol in QA Tree 1102b.
-    await page.getByText(/\bAnnie\b/).first().click();
-    const addRel = page.getByRole('button', { name: /add relationship/i });
-    await expect(addRel).toBeVisible({ timeout: 20_000 });
-    await addRel.click();
+    // The relationship link lives on the People tab rows.
+    await page.getByRole('tab', { name: /^people$/i }).click();
+    const annieRow = page.getByRole('row', { name: /Annie/ });
+    await expect(annieRow).toBeVisible({ timeout: 20_000 });
+    await annieRow.getByRole('button', { name: 'Link' }).click();
     await page.getByRole('button', { name: 'Add Parent' }).click();
     await expect(page.getByText(/add parent|select someone who is a parent/i).first()).toBeVisible();
-    // Existing parents must not appear as addable picker rows.
-    const picker = page.getByPlaceholder(/search by name/i).locator('..');
-    const list = page.locator('div.max-h-60, [class*="overflow-y"]').filter({
-      has: page.getByText(/Bob|Carol/),
-    });
-    // Prefer the explicit product rule: already-parents are not listed.
-    const bobRow = page.getByRole('button', { name: /\bBob\b/ });
-    const carolRow = page.getByRole('button', { name: /\bCarol\b/ });
-    await expect(bobRow).toHaveCount(0);
-    await expect(carolRow).toHaveCount(0);
-    void picker;
-    void list;
+    // Existing parents are listed, but picking one is blocked with a clear message.
+    const addRelationship = page.getByRole('button', { name: 'Add Relationship' });
+    for (const parent of ['Bob', 'Carol']) {
+      await page.getByRole('button', { name: new RegExp(`\\b${parent}\\b`) }).click();
+      await expect(page.getByText(`${parent} is already a parent of Annie.`)).toBeVisible();
+      await expect(addRelationship).toBeDisabled();
+    }
   });
 
   test('OT-012: sign-out from /verify-email reaches /login (fixed guard)', async ({ page }) => {
@@ -201,18 +197,11 @@ test.describe('signed-in QA cases', () => {
   });
 });
 
-test.describe('OT-009 Google sign-in on preview (known bug)', () => {
+test.describe('OT-009 Google sign-in on preview', () => {
   test('OT-009: Google sign-in on a preview does not fail with unauthorized-domain', async ({
     page,
     context,
   }) => {
-    // Known bug OT-009: previews historically fail with auth/unauthorized-domain.
-    // test.fail (not test.skip) so the case stays visible. Scoped to Vercel
-    // preview hosts so a local authorized domain is not an unexpected pass.
-    test.fail(
-      isVercelPreview(),
-      'OT-009 still failing: Google sign-in on a preview hits auth/unauthorized-domain (Firebase authorized domains).',
-    );
     await page.goto('/login');
     await expect(page.getByRole('button', { name: /continue with google/i })).toBeVisible();
     // Close any Google popup; this test never completes Google sign-in.

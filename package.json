@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit",
     "gedcom:synthetic": "tsx scripts/gedcom-synthetic.ts",
     "gedcom:inspect": "tsx scripts/gedcom-inspect.ts",
-    "emulator:seed": "tsx scripts/emulator-seed.ts"
+    "emulator:seed": "tsx scripts/emulator-seed.ts",
+    "test:e2e:local": "firebase emulators:exec --config firebase.e2e.json --only auth,firestore --project demo-opentree \"node tests/e2e/run-local.mjs\""
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.10",
@@ -48,6 +49,7 @@
     "@types/react-dom": "^19.3.0",
     "eslint": "^10.16.0",
     "eslint-config-next": "^16.5.0",
+    "firebase-tools": "^15.38.1",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",

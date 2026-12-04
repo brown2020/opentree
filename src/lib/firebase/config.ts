@@ -15,6 +15,15 @@ const firebaseConfig = {
 /** Local development against `firebase emulators:start` (see README). */
 const useEmulators = process.env.NEXT_PUBLIC_FIREBASE_USE_EMULATORS === 'true';
 
+/** Parse `host:port` from the emulator hub env, falling back to the default host and port. */
+function splitHostPort(value: string | undefined, fallbackHost: string, fallbackPort: number): [string, number] {
+  if (!value) return [fallbackHost, fallbackPort];
+  const idx = value.lastIndexOf(':');
+  const port = Number(value.slice(idx + 1));
+  if (idx <= 0 || !Number.isInteger(port)) return [fallbackHost, fallbackPort];
+  return [value.slice(0, idx), port];
+}
+
 function initFirebase(): { app: FirebaseApp; auth: Auth; db: Firestore; storage: FirebaseStorage } | null {
   if (!firebaseConfig.apiKey) return null;
   const isFirstInit = getApps().length === 0;
@@ -24,8 +33,10 @@ function initFirebase(): { app: FirebaseApp; auth: Auth; db: Firestore; storage:
   const storage = getStorage(app);
   if (useEmulators && isFirstInit) {
     const host = process.env.NEXT_PUBLIC_FIREBASE_EMULATOR_HOST || '127.0.0.1';
-    connectAuthEmulator(auth, `http://${host}:9099`, { disableWarnings: true });
-    connectFirestoreEmulator(db, host, 8080);
+    const [authHost, authPort] = splitHostPort(process.env.NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST, host, 9099);
+    const [fsHost, fsPort] = splitHostPort(process.env.NEXT_PUBLIC_FIRESTORE_EMULATOR_HOST, host, 8080);
+    connectAuthEmulator(auth, `http://${authHost}:${authPort}`, { disableWarnings: true });
+    connectFirestoreEmulator(db, fsHost, fsPort);
     connectStorageEmulator(storage, host, 9199);
   }
   return { app, auth, db, storage };
