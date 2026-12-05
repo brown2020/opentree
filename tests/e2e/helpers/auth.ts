@@ -21,7 +21,10 @@ export function requireDemoLogin(): { email: string; password: string } {
   return login;
 }
 
-export async function signInWithDemoAccount(page: Page): Promise<void> {
+export async function signInWithDemoAccount(
+  page: Page,
+  options: { allowUnverified?: boolean } = {},
+): Promise<void> {
   const { email, password } = requireDemoLogin();
   await page.goto('/login');
   await expect(page.getByLabel('Email')).toBeVisible();
@@ -32,6 +35,19 @@ export async function signInWithDemoAccount(page: Page): Promise<void> {
     timeout: 30_000,
   });
   expect(page.url()).not.toMatch(/\/login/);
+  if (!options.allowUnverified) {
+    // The app holds unverified accounts on /verify-email, so every signed-in page would time out.
+    await Promise.race([
+      page.waitForURL((url) => url.pathname.startsWith('/verify-email'), { timeout: 15_000 }),
+      page.locator('header button[aria-haspopup="true"]').waitFor({ state: 'visible', timeout: 15_000 }),
+    ]).catch(() => undefined);
+    if (new URL(page.url()).pathname.startsWith('/verify-email')) {
+      throw new Error(
+        'The E2E account (E2E_EMAIL) has not verified its email address, so the app keeps it on /verify-email. ' +
+          'Mark it verified (Firebase console → Authentication → the user) or complete the verification link, then re-run.',
+      );
+    }
+  }
 }
 
 export function isVercelPreview(): boolean {
@@ -52,7 +68,8 @@ export async function openDemoTree(page: Page): Promise<void> {
     return;
   }
   await page.goto('/dashboard');
-  const name = process.env.E2E_TREE_NAME ?? 'QA Tree 1102b';
+  // An unset Actions secret arrives as an empty string, so fall back on empty too.
+  const name = process.env.E2E_TREE_NAME || 'QA Tree 1102b';
   const treeLink = page.getByRole('link', { name: new RegExp(name, 'i') });
   // The dashboard loads its trees asynchronously, so wait for the link instead of counting once.
   await treeLink.first().waitFor({ state: 'visible', timeout: 20_000 }).catch(() => undefined);

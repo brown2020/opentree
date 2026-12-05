@@ -173,7 +173,7 @@ test.describe('signed-in QA cases', () => {
   });
 
   test('OT-012: sign-out from /verify-email reaches /login (fixed guard)', async ({ page }) => {
-    await signInWithDemoAccount(page);
+    await signInWithDemoAccount(page, { allowUnverified: true });
     await page.goto('/verify-email');
     const signOut = page.getByRole('button', { name: 'Sign out' }).or(
       page.getByRole('button', { name: /^sign out$/i }),
