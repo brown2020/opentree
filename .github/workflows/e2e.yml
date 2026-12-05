@@ -46,7 +46,21 @@ jobs:
     if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/dev')
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
+      E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
     steps:
+      # Signed-in coverage is the point of this job: fail loudly instead of skipping.
+      - name: Require E2E credentials
+        run: |
+          missing=()
+          [ -n "${E2E_EMAIL:-}" ] || missing+=(E2E_EMAIL)
+          [ -n "${E2E_PASSWORD:-}" ] || missing+=(E2E_PASSWORD)
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error::Missing GitHub Actions secret(s): ${missing[*]}. Signed-in Playwright tests would be skipped, so this job fails. Add them under Settings → Secrets and variables → Actions."
+            exit 1
+          fi
+          echo "E2E credentials are present."
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -91,13 +105,17 @@ jobs:
           echo "Timed out waiting for a Vercel preview of $SHA" >&2
           exit 1
       - name: Run Playwright against the Vercel preview
+        id: e2e
         env:
           CI: true
           PLAYWRIGHT_BASE_URL: ${{ steps.preview.outputs.url }}
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
-          E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
-          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
           E2E_TREE_ID: ${{ secrets.E2E_TREE_ID }}
           E2E_TREE_NAME: ${{ secrets.E2E_TREE_NAME }}
           E2E_MAILBOX: ${{ secrets.E2E_MAILBOX }}
-        run: npm run test:e2e
+          PLAYWRIGHT_JSON_OUTPUT_NAME: playwright-report.json
+          PLAYWRIGHT_JSON_OUTPUT_FILE: playwright-report.json
+        run: npx playwright test --reporter=list,json
+      - name: Fail if any signed-in test was skipped
+        if: ${{ !cancelled() && steps.e2e.outcome != 'skipped' }}
+        run: node tests/e2e/check-skips.mjs playwright-report.json
