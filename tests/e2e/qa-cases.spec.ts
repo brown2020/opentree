@@ -73,8 +73,8 @@ test.describe('signed-in QA cases', () => {
     await signInWithDemoAccount(page);
     await openDemoTree(page);
     const cards = page.locator('[class*="rounded"]').filter({ hasText: /Annie|Bob|Carol/i });
-    // Prefer named person labels on the canvas when present.
-    const named = page.getByText(/^(Annie|Bob|Carol)\b/);
+    // Person names drawn in the chart SVG; page text such as the tree description can mention them too.
+    const named = page.locator('svg tspan').filter({ hasText: /^(Annie|Bob|Carol)\b/ });
     await expect(named.first()).toBeVisible({ timeout: 20_000 });
     const boxes = [];
     const count = await named.count();
@@ -93,8 +93,13 @@ test.describe('signed-in QA cases', () => {
         expect(intersects, 'person cards must not overlap').toBeFalsy();
       }
     }
-    const dashed = page.locator('svg path[stroke-dasharray], svg line[stroke-dasharray]');
-    await expect(dashed.first()).toBeVisible();
+    // The spouse link is a dashed <line>. Playwright reports a horizontal line as hidden (no height),
+    // so check that it is rendered with a real length instead. (In `next dev`, the Next.js badge logo
+    // also has dashed paths, which is why this is limited to <line>.)
+    const spouseLine = page.locator('svg line[stroke-dasharray]').first();
+    await expect(spouseLine).toBeAttached();
+    const lineBox = await spouseLine.boundingBox();
+    expect(lineBox?.width ?? 0, 'dashed spouse line should have a visible length').toBeGreaterThan(4);
     void cards;
   });
 
@@ -119,8 +124,9 @@ test.describe('signed-in QA cases', () => {
     await page.getByRole('tab', { name: /^connected$/i }).click();
     await expect(page.getByText(/parent-child/i)).toBeVisible();
     await expect(page.getByText(/^spouse$/i).or(page.getByText(/spouse/i)).first()).toBeVisible();
-    const child = page.getByText(/\bAnnie\b/).first();
-    const parent = page.getByText(/\b(Bob|Carol)\b/).first();
+    // Measure the chart cards, not page text (the tree description can also name these people).
+    const child = page.locator('svg tspan').filter({ hasText: /\bAnnie\b/ }).first();
+    const parent = page.locator('svg tspan').filter({ hasText: /\b(Bob|Carol)\b/ }).first();
     await expect(child).toBeVisible();
     await expect(parent).toBeVisible();
     const childBox = await child.boundingBox();
