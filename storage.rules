@@ -30,7 +30,10 @@ service firebase.storage {
     // ── Tree media: users/{ownerId}/trees/{treeId}/persons/{personId}/{type}/{fileName}
     match /users/{ownerId}/trees/{treeId}/persons/{personId}/{type}/{fileName} {
 
-      allow read: if canReadPersonMedia(treeId, personId, ownerId);
+      allow get: if canReadPersonMedia(treeId, personId, ownerId);
+
+      // Listing is only for deleting a person's media, so it follows delete, not read.
+      allow list: if canListPersonMedia(treeId, ownerId, type);
 
       allow create: if request.auth.uid != null
         && canEditTreeMedia(treeId, ownerId)
@@ -90,6 +93,12 @@ service firebase.storage {
       return request.auth.uid != null
         && tree.userId == ownerId
         && (request.auth.uid == ownerId || isEditor(treeId));
+    }
+
+    function canListPersonMedia(treeId, ownerId, type) {
+      return request.auth.uid != null
+        && type in ['photos', 'documents']
+        && canEditTreeMedia(treeId, ownerId);
     }
 
     function validateMediaFile(type) {
