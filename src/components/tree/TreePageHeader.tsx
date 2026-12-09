@@ -57,7 +57,6 @@ export function TreePageHeader({ ctx }: { ctx: UiCtx }) {
     setImportError,
     setIsAdding,
     setIsAddingRel,
-    setIsDeleting,
     setRelModalOpen,
     setRelPerson,
     setRootPersonId,

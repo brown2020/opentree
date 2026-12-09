@@ -111,7 +111,7 @@ export function usePersons(treeId: string | null) {
     try {
       const existing = await getPerson(treeId, personId);
       await deletePerson(treeId, personId);
-      await fetchPersons();
+      useTreeStore.getState().removePerson(personId);
       if (user && existing) {
         await logTreeActivity(
           treeId,
@@ -119,7 +119,9 @@ export function usePersons(treeId: string | null) {
           'person_deleted',
           `Removed ${existing.firstName} ${existing.lastName}`,
           personId
-        );
+        ).catch(() => {
+          // The person is already deleted; a missing activity entry must not report failure.
+        });
       }
       return true;
     } catch (err) {

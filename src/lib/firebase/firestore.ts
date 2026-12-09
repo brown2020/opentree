@@ -471,6 +471,13 @@ export async function deletePerson(
 
   await removePersonRelationships(treeId, personId);
   await deletePersonAndSubcollections(treeId, personId, tree.userId);
+  if (tree.rootPersonId === personId) {
+    try {
+      await updateTree(treeId, { rootPersonId: null });
+    } catch {
+      // The person is already gone; charts fall back to another root when this id is missing.
+    }
+  }
 }
 
 function sameDay(stored: unknown, next: Date | null | undefined): boolean {

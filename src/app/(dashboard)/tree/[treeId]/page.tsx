@@ -16,6 +16,7 @@ import { TreePageHeader } from '@/components/tree/TreePageHeader';
 import { TreePageMain } from '@/components/tree/TreePageMain';
 import { TreePageModals } from '@/components/tree/TreePageModals';
 import { useTreePrivacy } from '@/lib/hooks/useTreePrivacy';
+import { useDeletePersonDialog } from '@/lib/hooks/useDeletePersonDialog';
 import { downloadPedigreeChart } from '@/lib/utils/pedigreeChartExport';
 import type { Person, RelationshipType } from '@/lib/types';
 import type { PersonSchemaFormData } from '@/lib/utils/validation';
@@ -63,9 +64,7 @@ export default function TreePage() {
   const [chosenView, setViewMode] = useState<ViewMode | null>(null);
   const [searchCriteria, setSearchCriteria] = useState<PeopleSearchCriteria>({});
   const [addModalOpen, setAddModalOpen] = useState(false);
-  const [deletePerson, setDeletePerson] = useState<Person | null>(null);
   const [isAdding, setIsAdding] = useState(false);
-  const [isDeleting, setIsDeleting] = useState(false);
   const [relModalOpen, setRelModalOpen] = useState(false);
   const [relPerson, setRelPerson] = useState<Person | null>(null);
   const [isAddingRel, setIsAddingRel] = useState(false);
@@ -130,18 +129,16 @@ export default function TreePage() {
     }
   };
 
-  const handleDeletePerson = async () => {
-    if (!deletePerson) return;
-    setIsDeleting(true);
-    try {
-      await remove(deletePerson.id);
-      setDeletePerson(null);
-    } catch {
-      // Error is surfaced by the usePerson hook's error state
-    } finally {
-      setIsDeleting(false);
-    }
-  };
+  const {
+    target: deletePerson,
+    request: setDeletePerson,
+    confirm: handleDeletePerson,
+    isDeleting,
+    error: deleteError,
+  } = useDeletePersonDialog(remove, (person) => {
+    if (rootPersonId === person.id) setRootPersonId(null);
+    if (tree?.rootPersonId === person.id) refetchTree();
+  });
 
   const handleAddRelationship = async (
     type: RelationshipType,
@@ -280,6 +277,7 @@ export default function TreePage() {
     setSearchCriteria,
     create,
     deletePerson,
+    deleteError,
     displayPersons,
     effectiveRoot,
     getDisplayPersons,
@@ -322,7 +320,6 @@ export default function TreePage() {
     setImportError,
     setIsAdding,
     setIsAddingRel,
-    setIsDeleting,
     setRelModalOpen,
     setRelPerson,
     setRootPersonId,

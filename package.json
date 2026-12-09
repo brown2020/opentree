@@ -13,7 +13,7 @@
     "gedcom:synthetic": "tsx scripts/gedcom-synthetic.ts",
     "gedcom:inspect": "tsx scripts/gedcom-inspect.ts",
     "emulator:seed": "tsx scripts/emulator-seed.ts",
-    "test:e2e:local": "firebase emulators:exec --config firebase.e2e.json --only auth,firestore --project demo-opentree \"node tests/e2e/run-local.mjs\""
+    "test:e2e:local": "firebase emulators:exec --config firebase.e2e.json --only auth,firestore,storage --project demo-opentree \"node tests/e2e/run-local.mjs\""
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.10",

@@ -109,6 +109,7 @@ interface ConfirmModalProps {
   cancelLabel?: string;
   variant?: 'danger' | 'primary';
   loading?: boolean;
+  error?: string | null;
 }
 
 export function ConfirmModal({
@@ -121,10 +122,16 @@ export function ConfirmModal({
   cancelLabel = 'Cancel',
   variant = 'primary',
   loading = false,
+  error = null,
 }: ConfirmModalProps) {
   return (
     <Modal isOpen={isOpen} onClose={onClose} title={title}>
       <p className="text-gray-600 dark:text-gray-300">{message}</p>
+      {error && (
+        <p role="alert" className="mt-3 text-sm text-red-600 dark:text-red-400">
+          {error}
+        </p>
+      )}
       <div className="mt-4 flex justify-end gap-3">
         <Button variant="outline" onClick={onClose} disabled={loading}>
           {cancelLabel}

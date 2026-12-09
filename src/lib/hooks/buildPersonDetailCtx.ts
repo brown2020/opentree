@@ -5,6 +5,7 @@ import type { Person, PersonGenealogy, Relationship, Tree } from '@/lib/types';
 import type { FamilyIndex } from '@/lib/tree/familyIndex';
 import type { LifeEvent, SourceGroup } from '@/lib/person/lifeEvents';
 import type { LifeStory } from '@/lib/person/lifeStory';
+import type { useDeletePersonDialog } from './useDeletePersonDialog';
 
 export type PersonTab = 'overview' | 'photos' | 'documents' | 'timeline' | 'assistant';
 
@@ -84,6 +85,7 @@ export function buildPersonDetailCtx(input: {
   homeRelation: { label: string; related: boolean; homeId: string; homeName: string } | null;
   getLifespanLabel: (person: Person) => string;
   canEdit: boolean;
+  deleteDialog: ReturnType<typeof useDeletePersonDialog>;
 }) {
   const { displayPerson, related, showFullDetails } = input;
   const birthDate = timestampToDate(displayPerson.birthDate);

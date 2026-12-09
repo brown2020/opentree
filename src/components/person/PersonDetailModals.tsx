@@ -4,12 +4,13 @@ import type { UiCtx } from '@/lib/types/uiCtx';
 
 import { AddRelationshipModal } from '@/components/tree/AddRelationshipModal';
 import { AddPersonModal } from '@/components/person/AddPersonModal';
+import { DeletePersonModal } from '@/components/person/DeletePersonModal';
 
 export function PersonDetailModals({ ctx }: { ctx: UiCtx }) {
   const {
     treeId, person, persons, relationships, relModalOpen, setRelModalOpen,
     quickAddType, setQuickAddType, isQuickAdding, handleQuickAdd,
-    handleAddRelationship, isAddingRel,
+    handleAddRelationship, isAddingRel, deleteDialog,
   } = ctx;
   return (
     <>
@@ -34,6 +35,14 @@ export function PersonDetailModals({ ctx }: { ctx: UiCtx }) {
         loading={isQuickAdding}
         treeId={treeId!}
         existingPersons={persons}
+      />
+
+      <DeletePersonModal
+        person={deleteDialog.target}
+        onClose={() => deleteDialog.request(null)}
+        onConfirm={deleteDialog.confirm}
+        loading={deleteDialog.isDeleting}
+        error={deleteDialog.error}
       />
     </>
   );

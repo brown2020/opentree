@@ -6,6 +6,9 @@ import Link from 'next/link';
 import { usePersons } from '@/lib/hooks/usePerson';
 import { useViewerPerson } from '@/lib/hooks/useViewerPerson';
 import { PersonForm } from '@/components/person/PersonForm';
+import { DeletePersonModal } from '@/components/person/DeletePersonModal';
+import { Button } from '@/components/ui/Button';
+import { useDeletePersonDialog } from '@/lib/hooks/useDeletePersonDialog';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import type { PersonSchemaFormData } from '@/lib/utils/validation';
 
@@ -17,8 +20,9 @@ function EditPersonContent() {
   const treeId = searchParams.get('tree');
 
   const { rawPerson: person, canEdit, loading } = useViewerPerson(treeId, personId);
-  const { update } = usePersons(treeId);
+  const { update, remove } = usePersons(treeId);
   const [isSaving, setIsSaving] = useState(false);
+  const deleteDialog = useDeletePersonDialog(remove, () => router.replace(`/tree/${treeId}`));
 
   const handleSubmit = async (data: PersonSchemaFormData) => {
     if (!treeId) return;
@@ -74,9 +78,14 @@ function EditPersonContent() {
         Back to {person.firstName}
       </Link>
 
-      <h1 className="mb-6 text-2xl font-bold text-gray-900 dark:text-gray-100">
-        Edit {person.firstName} {person.lastName}
-      </h1>
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">
+          Edit {person.firstName} {person.lastName}
+        </h1>
+        <Button variant="danger" size="sm" onClick={() => deleteDialog.request(person)}>
+          Delete Person
+        </Button>
+      </div>
 
       <div className="rounded-xl border border-gray-200 bg-white p-6 dark:border-gray-700 dark:bg-gray-800">
         <PersonForm
@@ -86,6 +95,14 @@ function EditPersonContent() {
           loading={isSaving}
         />
       </div>
+
+      <DeletePersonModal
+        person={deleteDialog.target}
+        onClose={() => deleteDialog.request(null)}
+        onConfirm={deleteDialog.confirm}
+        loading={deleteDialog.isDeleting}
+        error={deleteDialog.error}
+      />
     </div>
   );
 }

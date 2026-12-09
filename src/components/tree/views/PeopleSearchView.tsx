@@ -15,6 +15,7 @@ interface PeopleSearchViewProps {
   getLifespanLabel: (person: Person) => string;
   onShowInTree: (id: string) => void;
   onAddRelationship?: (person: Person) => void;
+  onDeletePerson?: (id: string) => void;
 }
 
 const inputClass =
@@ -34,6 +35,7 @@ export function PeopleSearchView({
   getLifespanLabel,
   onShowInTree,
   onAddRelationship,
+  onDeletePerson,
 }: PeopleSearchViewProps) {
   const [limit, setLimit] = useState(PAGE_SIZE);
   const prepared = useMemo(() => prepareSearch(persons), [persons]);
@@ -140,6 +142,15 @@ export function PeopleSearchView({
                   {onAddRelationship && (
                     <button type="button" onClick={() => onAddRelationship(p)} className="ml-3 text-xs text-gray-500 hover:underline dark:text-gray-400">
                       Link
+                    </button>
+                  )}
+                  {onDeletePerson && (
+                    <button
+                      type="button"
+                      onClick={() => onDeletePerson(p.id)}
+                      className="ml-3 text-xs text-red-600 hover:underline dark:text-red-400"
+                    >
+                      Delete
                     </button>
                   )}
                 </td>

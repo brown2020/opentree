@@ -2,7 +2,7 @@
 
 import type { UiCtx } from '@/lib/types/uiCtx';
 
-import { ConfirmModal } from '@/components/ui/Modal';
+import { DeletePersonModal } from '@/components/person/DeletePersonModal';
 import { AddPersonModal } from '@/components/person/AddPersonModal';
 import { AddRelationshipModal } from '@/components/tree/AddRelationshipModal';
 import { TreeSettingsModal } from '@/components/tree/TreeSettingsModal';
@@ -17,6 +17,7 @@ export function TreePageModals({ ctx }: { ctx: UiCtx }) {
     calcOpen,
     create,
     deletePerson,
+    deleteError,
     displayPersons,
     effectiveRoot,
     familyIndex,
@@ -61,7 +62,6 @@ export function TreePageModals({ ctx }: { ctx: UiCtx }) {
     setImportError,
     setIsAdding,
     setIsAddingRel,
-    setIsDeleting,
     setRelModalOpen,
     setRelPerson,
     setRootPersonId,
@@ -89,15 +89,12 @@ export function TreePageModals({ ctx }: { ctx: UiCtx }) {
         existingPersons={persons}
       />
 
-      <ConfirmModal
-        isOpen={!!deletePerson}
+      <DeletePersonModal
+        person={deletePerson}
         onClose={() => setDeletePerson(null)}
         onConfirm={handleDeletePerson}
-        title="Delete Person"
-        message={`Are you sure you want to delete ${deletePerson?.firstName} ${deletePerson?.lastName}? This will also remove all their photos, documents, relationships, and timeline events.`}
-        confirmLabel="Delete"
-        variant="danger"
         loading={isDeleting}
+        error={deleteError}
       />
 
       {relPerson && (

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo } from 'react';
-import { useParams, useSearchParams } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { usePersonDetails, usePersons } from '@/lib/hooks/usePerson';
 import { useRelationships } from '@/lib/hooks/useRelationships';
 import { useTreeStore } from '@/lib/stores/treeStore';
@@ -11,6 +11,7 @@ import { useTreePrivacy } from '@/lib/hooks/useTreePrivacy';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { usePersonRelations } from '@/lib/hooks/usePersonRelations';
 import { usePersonDetailActions } from '@/lib/hooks/usePersonDetailActions';
+import { useDeletePersonDialog } from '@/lib/hooks/useDeletePersonDialog';
 import { buildPersonDetailCtx, type PersonTab } from '@/lib/hooks/buildPersonDetailCtx';
 import { usePersonGenealogy } from '@/lib/hooks/usePersonGenealogy';
 import { useTimeline } from '@/lib/hooks/useTimeline';
@@ -23,6 +24,7 @@ import { describeRelationship } from '@/lib/utils/relationshipCalculator';
 export function usePersonDetailModel() {
   const params = useParams()!;
   const searchParams = useSearchParams()!;
+  const router = useRouter();
   const personId = params.personId as string;
   const treeId = searchParams.get('tree');
   const tabParam = searchParams.get('tab') as PersonTab | null;
@@ -31,7 +33,7 @@ export function usePersonDetailModel() {
     : 'overview';
 
   const { person, loading } = usePersonDetails(treeId, personId);
-  const { loading: personsLoading, refetch: refetchPersons } = usePersons(treeId);
+  const { loading: personsLoading, refetch: refetchPersons, remove } = usePersons(treeId);
   const { persons } = useTreeStore();
   const { relationships, add: addRel, refetch: refetchRels } = useRelationships(treeId);
   const { tree } = useTreeDetails(treeId);
@@ -75,6 +77,8 @@ export function usePersonDetailModel() {
     treeId, personId, person, addRel, refetchPersons, refetchRels,
   });
 
+  const deleteDialog = useDeletePersonDialog(remove, () => router.replace(`/tree/${treeId}`));
+
   const showFullDetailsForEffect = !person || canViewFullPerson(person);
 
   useEffect(() => {
@@ -109,6 +113,7 @@ export function usePersonDetailModel() {
     homeRelation,
     getLifespanLabel,
     canEdit,
+    deleteDialog,
     ...actions,
   });
 

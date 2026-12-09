@@ -28,6 +28,8 @@ interface TreeChartsViewProps {
   onChangeRoot: (id: string) => void;
   getLifespanLabel: (person: Person) => string;
   canViewFull: (person: Person) => boolean;
+  /** Owners and editors only; opens the Delete Person confirm dialog. */
+  onDeletePerson?: (id: string) => void;
 }
 
 const GENERATION_OPTIONS = [3, 4, 5, 6, 7, 8, 10];
@@ -44,6 +46,7 @@ export function TreeChartsView({
   onChangeRoot,
   getLifespanLabel,
   canViewFull,
+  onDeletePerson,
 }: TreeChartsViewProps) {
   const [pedigreeGenerations, setPedigreeGenerations] = useState(5);
   const [descendantGenerations, setDescendantGenerations] = useState(4);
@@ -190,6 +193,15 @@ export function TreeChartsView({
                   className="rounded-lg border border-gray-200 px-3 py-1.5 text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-700"
                 >
                   Center chart on {selected.firstName}
+                </button>
+              )}
+              {onDeletePerson && (
+                <button
+                  type="button"
+                  onClick={() => onDeletePerson(selected.id)}
+                  className="rounded-lg border border-red-200 px-3 py-1.5 text-red-600 hover:bg-red-50 dark:border-red-900/60 dark:text-red-400 dark:hover:bg-red-900/20"
+                >
+                  Delete person
                 </button>
               )}
             </div>

@@ -12,7 +12,7 @@ import { displayGedcomDateString } from '@/lib/gedcom/date';
 export function PersonDetailHeader({ ctx }: { ctx: UiCtx }) {
   const {
     treeId, tree, person, personId, displayPerson, birthDate, deathDate, computedAge,
-    genderColor, initials, tabs, activeTab, setActiveTab, setRelModalOpen, genealogy, canEdit, homeRelation,
+    genderColor, initials, tabs, activeTab, setActiveTab, setRelModalOpen, genealogy, canEdit, homeRelation, deleteDialog,
   } = ctx;
   const showDate = (date: Date, text?: string | null) =>
     text ? displayGedcomDateString(text) : format(date, 'MMMM d, yyyy');
@@ -118,7 +118,7 @@ export function PersonDetailHeader({ ctx }: { ctx: UiCtx }) {
         </div>
 
         {canEdit && (
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" onClick={() => setRelModalOpen(true)}>
             <svg className="-ml-0.5 mr-1.5 h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
@@ -133,6 +133,12 @@ export function PersonDetailHeader({ ctx }: { ctx: UiCtx }) {
               Edit
             </Button>
           </Link>
+          <Button variant="danger" size="sm" onClick={() => deleteDialog.request(person)}>
+            <svg className="-ml-0.5 mr-1.5 h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+            </svg>
+            Delete Person
+          </Button>
         </div>
         )}
       </div>

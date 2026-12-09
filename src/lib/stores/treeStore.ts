@@ -45,7 +45,11 @@ export const useTreeStore = create<TreeState>((set) => ({
   removePerson: (id) =>
     set((state) => ({
       persons: state.persons.filter((p) => p.id !== id),
+      relationships: state.relationships.filter(
+        (r) => r.person1Id !== id && r.person2Id !== id
+      ),
       selectedPersonId:
         state.selectedPersonId === id ? null : state.selectedPersonId,
+      rootPersonId: state.rootPersonId === id ? null : state.rootPersonId,
     })),
 }));

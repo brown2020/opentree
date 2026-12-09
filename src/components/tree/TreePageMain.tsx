@@ -72,7 +72,6 @@ export function TreePageMain({ ctx }: { ctx: UiCtx }) {
     setImportError,
     setIsAdding,
     setIsAddingRel,
-    setIsDeleting,
     setRelModalOpen,
     setRelPerson,
     setRootPersonId,
@@ -88,6 +87,10 @@ export function TreePageMain({ ctx }: { ctx: UiCtx }) {
     user,
     viewMode
   } = ctx;
+  const requestDelete = (personId: string) => {
+    const person = persons.find((p: UiCtx) => p.id === personId);
+    if (person) setDeletePerson(person);
+  };
   return (
     <>
       {/* Main content + activity sidebar */}
@@ -144,6 +147,7 @@ export function TreePageMain({ ctx }: { ctx: UiCtx }) {
                   onChangeRoot={handleChangeRoot}
                   getLifespanLabel={getLifespanLabel}
                   canViewFull={canViewFullPerson}
+                  onDeletePerson={canEdit ? requestDelete : undefined}
                 />
               ) : viewMode === 'connected' ? (
                 <div className="flex h-full flex-col">
@@ -176,6 +180,7 @@ export function TreePageMain({ ctx }: { ctx: UiCtx }) {
                   onAddRelationship={canEdit ? (person: UiCtx) =>
                     handleOpenRelModal(persons.find((p: UiCtx) => p.id === person.id) ?? person)
                     : undefined}
+                  onDeletePerson={canEdit ? requestDelete : undefined}
                 />
               ) : viewMode === 'indexes' ? (
                 <IndexesView
