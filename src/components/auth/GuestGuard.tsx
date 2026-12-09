@@ -38,7 +38,7 @@ export function GuestGuard({ children }: GuestGuardProps) {
 
     void (async () => {
       try {
-        await syncAuthSessionCookie(user, emailVerified);
+        await syncAuthSessionCookie(user, emailVerified, { force: true });
         const dest = pathAfterSessionSync(emailVerified, true);
         if (!cancelled && dest) window.location.replace(dest);
       } catch {

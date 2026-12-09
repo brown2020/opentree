@@ -19,18 +19,82 @@ function toAppUser(firebaseUser: NonNullable<ReturnType<typeof getCurrentUser>>)
   };
 }
 
+type SessionState = 'verified' | 'pending' | 'cleared';
+
+/**
+ * A sign-in or sign-out reaches this from AuthProvider, the route guards, and the
+ * sign-in / sign-out helpers, then again from AuthProvider after the hard navigation.
+ * A repeat of the last stored state within this window is skipped.
+ */
+export const SESSION_SYNC_REUSE_MS = 10_000;
+const LAST_SYNC_KEY = 'ot-session-sync';
+
+const inFlight = new Map<SessionState, Promise<void>>();
+
+function readLastSync(): { state: SessionState; at: number } | null {
+  try {
+    const raw = window.sessionStorage?.getItem(LAST_SYNC_KEY);
+    return raw ? (JSON.parse(raw) as { state: SessionState; at: number }) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeLastSync(state: SessionState | null): void {
+  try {
+    if (state) window.sessionStorage?.setItem(LAST_SYNC_KEY, JSON.stringify({ state, at: Date.now() }));
+    else window.sessionStorage?.removeItem(LAST_SYNC_KEY);
+  } catch {
+    // Storage can be unavailable (private mode); every call then posts.
+  }
+}
+
+/** Test hook: forget in-flight and recently stored session states. */
+export function resetSessionSyncCache(): void {
+  inFlight.clear();
+  writeLastSync(null);
+}
+
 /**
  * Sync session marker via HttpOnly cookie API (proxy route gate).
  * Awaitable so sign-in / sign-out can wait for the cookie before navigating.
  * Rejects on network failure or timeout so callers can surface errors.
+ * Concurrent calls for the same state share one request. `force` skips only the
+ * recently-stored shortcut, for guards that run because the cookie looks wrong.
  */
 export async function syncAuthSessionCookie(
   user: User | null,
-  emailVerified: boolean
+  emailVerified: boolean,
+  options: { force?: boolean } = {}
 ): Promise<void> {
   if (typeof window === 'undefined') return;
 
-  const state = !user ? 'cleared' : emailVerified ? 'verified' : 'pending';
+  const state: SessionState = !user ? 'cleared' : emailVerified ? 'verified' : 'pending';
+  const pending = inFlight.get(state);
+  if (pending) return pending;
+
+  const last = readLastSync();
+  if (!options.force && last?.state === state && Date.now() - last.at < SESSION_SYNC_REUSE_MS) {
+    return;
+  }
+
+  writeLastSync(null);
+  const request = postSessionState(state).then(
+    () => writeLastSync(state),
+    (err) => {
+      writeLastSync(null);
+      throw err;
+    }
+  );
+  inFlight.set(state, request);
+  try {
+    await request;
+  } finally {
+    inFlight.delete(state);
+  }
+}
+
+async function postSessionState(state: SessionState): Promise<void> {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), SESSION_SYNC_TIMEOUT_MS);
 

@@ -152,3 +152,78 @@ describe('waitForAuthHydration', () => {
     await expect(waitForAuthHydration(50)).rejects.toThrow(/timeout/);
   });
 });
+
+describe('syncAuthSessionCookie deduplication', () => {
+  const user = { uid: 'u1', email: 'a@b.com', displayName: 'A', photoURL: null };
+  let storage: Map<string, string>;
+
+  beforeEach(async () => {
+    storage = new Map();
+    vi.stubGlobal('window', {
+      setTimeout: globalThis.setTimeout.bind(globalThis),
+      clearTimeout: globalThis.clearTimeout.bind(globalThis),
+      location: { assign: vi.fn(), replace: vi.fn() },
+      sessionStorage: {
+        getItem: (k: string) => storage.get(k) ?? null,
+        setItem: (k: string, v: string) => void storage.set(k, v),
+        removeItem: (k: string) => void storage.delete(k),
+      },
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 }))
+    );
+    const { resetSessionSyncCache } = await import('./session');
+    resetSessionSyncCache();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('sends one request when AuthProvider, a guard, and the sign-in helper sync at once', async () => {
+    const { syncAuthSessionCookie } = await import('./session');
+    await Promise.all([
+      syncAuthSessionCookie(user, true),
+      syncAuthSessionCookie(user, true, { force: true }),
+      syncAuthSessionCookie(user, true),
+    ]);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('skips the repeat after a hard navigation, but a guard can force it', async () => {
+    const { syncAuthSessionCookie } = await import('./session');
+    await syncAuthSessionCookie(null, false);
+    await syncAuthSessionCookie(null, false);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await syncAuthSessionCookie(null, false, { force: true });
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('posts again for a different state or once the reuse window has passed', async () => {
+    const { syncAuthSessionCookie, SESSION_SYNC_REUSE_MS } = await import('./session');
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+    await syncAuthSessionCookie(user, true);
+    await syncAuthSessionCookie(null, false);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    clock.mockReturnValue(now + SESSION_SYNC_REUSE_MS + 1);
+    await syncAuthSessionCookie(null, false);
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('retries after a failed request instead of trusting it', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(new Response('nope', { status: 500 }))
+        .mockResolvedValue(new Response(JSON.stringify({ ok: true }), { status: 200 }))
+    );
+    const { syncAuthSessionCookie } = await import('./session');
+    await expect(syncAuthSessionCookie(user, true)).rejects.toThrow(/Session sync failed/);
+    await syncAuthSessionCookie(user, true);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+});

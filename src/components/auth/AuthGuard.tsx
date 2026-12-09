@@ -28,11 +28,11 @@ export function AuthGuard({ children }: AuthGuardProps) {
     void (async () => {
       try {
         if (!user) {
-          await syncAuthSessionCookie(null, false);
+          await syncAuthSessionCookie(null, false, { force: true });
           if (!cancelled) window.location.replace('/login');
           return;
         }
-        await syncAuthSessionCookie(user, false);
+        await syncAuthSessionCookie(user, false, { force: true });
         if (!cancelled) window.location.replace('/verify-email');
       } catch {
         if (!cancelled) {
