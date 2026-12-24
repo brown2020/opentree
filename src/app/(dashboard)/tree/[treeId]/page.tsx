@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useMemo, useEffect } from 'react';
+import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { useParams } from 'next/navigation';
 import { useTreeDetails } from '@/lib/hooks/useTree';
 import { usePersons } from '@/lib/hooks/usePerson';
@@ -15,6 +15,9 @@ import { suggestHomePerson, type ImportPlan } from '@/lib/gedcom/importPlan';
 import { TreePageHeader } from '@/components/tree/TreePageHeader';
 import { TreePageMain } from '@/components/tree/TreePageMain';
 import { TreePageModals } from '@/components/tree/TreePageModals';
+import { FanWorkspace } from '@/components/tree/charts/FanWorkspace';
+import type { FanCamera } from '@/components/tree/charts/FanChart';
+import { MAX_FAN_GENERATIONS } from '@/lib/tree/fanChart';
 import { useTreePrivacy } from '@/lib/hooks/useTreePrivacy';
 import { useDeletePersonDialog } from '@/lib/hooks/useDeletePersonDialog';
 import { downloadPedigreeChart } from '@/lib/utils/pedigreeChartExport';
@@ -62,6 +65,8 @@ export default function TreePage() {
   const { persons, selectedPersonId, setSelectedPersonId } = useTreeStore();
 
   const [chosenView, setViewMode] = useState<ViewMode | null>(null);
+  const [fanGenerations, setFanGenerations] = useState(MAX_FAN_GENERATIONS);
+  const fanCamera = useRef<FanCamera | null>(null);
   const [searchCriteria, setSearchCriteria] = useState<PeopleSearchCriteria>({});
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [isAdding, setIsAdding] = useState(false);
@@ -73,7 +78,7 @@ export default function TreePage() {
   const [calcOpen, setCalcOpen] = useState(false);
   const [rootPersonId, setRootPersonId] = useState<string | null>(null);
   const [activityOpen, setActivityOpen] = useState(false);
-  const [importError, setImportError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   // A selection left over from another visit would open a stale person panel.
   useEffect(() => {
@@ -89,7 +94,6 @@ export default function TreePage() {
     () => getDisplayPersons(persons),
     [persons, getDisplayPersons]
   );
-  const viewMode: ViewMode = chosenView ?? (persons.length > LARGE_TREE ? 'pedigree' : 'connected');
   const familyIndex = useMemo(
     () => buildFamilyIndex(displayPersons, relationships),
     [displayPersons, relationships]
@@ -98,6 +102,8 @@ export default function TreePage() {
     effectiveRoot && familyIndex.byId.has(effectiveRoot) ? effectiveRoot : displayPersons[0]?.id ?? null;
   const homeId =
     tree?.rootPersonId && familyIndex.byId.has(tree.rootPersonId) ? tree.rootPersonId : chartRoot;
+  // An ancestor-only fan would hide the whole family for a founder without parents.
+  const viewMode: ViewMode = chosenView ?? (homeId && familyIndex.parents.has(homeId) ? 'fan' : 'connected');
   const connectedPersons = useMemo(() => {
     if (displayPersons.length <= LARGE_TREE || !chartRoot) return displayPersons;
     const keep = neighborhood(familyIndex, chartRoot, LARGE_TREE);
@@ -166,14 +172,16 @@ export default function TreePage() {
       setRootPersonId(personId);
       setSelectedPersonId(null);
       if (treeId && canEdit) {
+        setActionError(null);
         try {
           await updateTree(treeId, { rootPersonId: personId });
+          await refetchTree();
         } catch {
-          // Saving the home person is best effort; the local view already moved.
+          setActionError('The chart moved, but the new home person could not be saved.');
         }
       }
     },
-    [treeId, canEdit, setSelectedPersonId]
+    [treeId, canEdit, setSelectedPersonId, refetchTree]
   );
 
   const handleSearchSelect = (personId: string) => {
@@ -197,7 +205,7 @@ export default function TreePage() {
     plan: ImportPlan,
     onProgress: (progress: ImportProgress) => void
   ) => {
-    setImportError(null);
+    setActionError(null);
     try {
       const { personIds } = await commitGedcomImport({
         treeId,
@@ -212,7 +220,7 @@ export default function TreePage() {
       if (!effectiveRoot && homeId) await handleChangeRoot(homeId);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to import GEDCOM file';
-      setImportError(msg);
+      setActionError(`GEDCOM import error: ${msg}`);
       throw err;
     }
   };
@@ -291,7 +299,6 @@ export default function TreePage() {
     handleOpenRelModal,
     handleSearchSelect,
     handleUpdateTree,
-    importError,
     invites,
     isAdding,
     isAddingRel,
@@ -317,7 +324,6 @@ export default function TreePage() {
     setAddModalOpen,
     setCalcOpen,
     setDeletePerson,
-    setImportError,
     setIsAdding,
     setIsAddingRel,
     setRelModalOpen,
@@ -338,8 +344,40 @@ export default function TreePage() {
 
   return (
     <div className="flex h-full flex-col">
-      <TreePageHeader ctx={treePageCtx} />
-      <TreePageMain ctx={treePageCtx} />
+      {actionError && (
+        <div role="alert" className={`flex items-center justify-between rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-400 ${
+          viewMode === 'fan' ? 'fixed inset-x-4 top-28 z-50 mx-auto max-w-lg' : 'mb-4'
+        }`}>
+          <span>{actionError}</span>
+          <button type="button" aria-label="Dismiss error" onClick={() => setActionError(null)} className="ml-4 text-xl">×</button>
+        </div>
+      )}
+      {viewMode === 'fan' && chartRoot ? (
+        <FanWorkspace
+          tree={tree}
+          index={familyIndex}
+          rootId={chartRoot}
+          generations={fanGenerations}
+          onGenerations={setFanGenerations}
+          camera={fanCamera}
+          canEdit={canEdit}
+          canViewFull={canViewFullPerson}
+          getLifespanLabel={getLifespanLabel}
+          onView={(view) => { setSelectedPersonId(null); setViewMode(view); }}
+          onCenter={(id) => { setViewMode('fan'); setRootPersonId(id); }}
+          onSetHome={(id) => { setViewMode('fan'); void handleChangeRoot(id); }}
+          onSettings={() => setSettingsOpen(true)}
+          onCalculate={() => setCalcOpen(true)}
+          onAdd={() => setAddModalOpen(true)}
+          onDelete={setDeletePerson}
+          onLink={handleOpenRelModal}
+        />
+      ) : (
+        <>
+          <TreePageHeader ctx={treePageCtx} />
+          <TreePageMain ctx={treePageCtx} />
+        </>
+      )}
       <TreePageModals ctx={treePageCtx} />
     </div>
   );

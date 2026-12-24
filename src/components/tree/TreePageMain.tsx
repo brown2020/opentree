@@ -43,7 +43,6 @@ export function TreePageMain({ ctx }: { ctx: UiCtx }) {
     handleOpenRelModal,
     handleSearchSelect,
     handleUpdateTree,
-    importError,
     invites,
     isAdding,
     isAddingRel,
@@ -69,7 +68,6 @@ export function TreePageMain({ ctx }: { ctx: UiCtx }) {
     setAddModalOpen,
     setCalcOpen,
     setDeletePerson,
-    setImportError,
     setIsAdding,
     setIsAddingRel,
     setRelModalOpen,
@@ -136,7 +134,7 @@ export function TreePageMain({ ctx }: { ctx: UiCtx }) {
           <div className="flex h-full flex-col">
             <ViewTabs viewMode={viewMode} setViewMode={setViewMode} personCount={persons.length} />
             <div className="min-h-0 flex-1">
-              {(viewMode === 'pedigree' || viewMode === 'fan' || viewMode === 'descendants' || viewMode === 'family') && chartRoot ? (
+              {(viewMode === 'pedigree' || viewMode === 'descendants' || viewMode === 'family') && chartRoot ? (
                 <TreeChartsView
                   kind={viewMode}
                   index={familyIndex}

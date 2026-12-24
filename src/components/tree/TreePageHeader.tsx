@@ -28,7 +28,6 @@ export function TreePageHeader({ ctx }: { ctx: UiCtx }) {
     handleOpenRelModal,
     handleSearchSelect,
     handleUpdateTree,
-    importError,
     invites,
     isAdding,
     isAddingRel,
@@ -54,7 +53,6 @@ export function TreePageHeader({ ctx }: { ctx: UiCtx }) {
     setAddModalOpen,
     setCalcOpen,
     setDeletePerson,
-    setImportError,
     setIsAdding,
     setIsAddingRel,
     setRelModalOpen,
@@ -73,8 +71,6 @@ export function TreePageHeader({ ctx }: { ctx: UiCtx }) {
     viewMode
   } = ctx;
   return (
-    <>
-      {/* Header */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">
@@ -196,17 +192,5 @@ export function TreePageHeader({ ctx }: { ctx: UiCtx }) {
         </div>
       </div>
 
-      {importError && (
-        <div className="mb-4 flex items-center justify-between rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-900/20 dark:text-red-400">
-          <span>GEDCOM import error: {importError}</span>
-          <button type="button" aria-label="Dismiss import error" onClick={() => setImportError(null)} className="ml-4 text-red-500 hover:text-red-700">
-            <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
-        </div>
-      )}
-
-    </>
   );
 }

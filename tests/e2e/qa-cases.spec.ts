@@ -72,6 +72,7 @@ test.describe('signed-in QA cases', () => {
   }) => {
     await signInWithDemoAccount(page);
     await openDemoTree(page);
+    await page.getByRole('tab', { name: /^connected$/i }).click();
     const cards = page.locator('[class*="rounded"]').filter({ hasText: /Annie|Bob|Carol/i });
     // Person names drawn in the chart SVG; page text such as the tree description can mention them too.
     const named = page.locator('svg tspan').filter({ hasText: /^(Annie|Bob|Carol)\b/ });
@@ -101,6 +102,37 @@ test.describe('signed-in QA cases', () => {
     const lineBox = await spouseLine.boundingBox();
     expect(lineBox?.width ?? 0, 'dashed spouse line should have a visible length').toBeGreaterThan(4);
     void cards;
+  });
+
+  test('Fan: inspect a person, zoom, and return to the same branch', async ({ page }) => {
+    await signInWithDemoAccount(page);
+    await openDemoTree(page);
+    const fan = page.getByRole('group', { name: 'Fan chart of ancestors' });
+    const tab = page.getByRole('tab', { name: /^fan$/i });
+    await expect(fan.or(tab)).toBeVisible();
+    if (await tab.isVisible()) await tab.click();
+    const root = fan.getByRole('button', { name: /^Chart center:/ });
+    await root.press('ArrowRight');
+    await expect(fan.getByRole('button').nth(1)).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(root).toBeFocused();
+    await root.press('Enter');
+    const drawer = page.getByRole('dialog');
+    await expect(drawer.getByRole('link', { name: /view profile/i })).toBeVisible();
+    await drawer.getByRole('button', { name: 'Family', exact: true }).click();
+    await page.keyboard.press('Escape');
+    await expect(drawer).toBeHidden();
+    const zoom = page.getByLabel('Zoom', { exact: true });
+    await expect(zoom).toHaveText(/\d+%/);
+    const initial = parseInt(await zoom.innerText());
+    await page.getByRole('button', { name: 'Zoom in' }).click();
+    const readZoom = async () => parseInt(await zoom.innerText());
+    await expect.poll(readZoom).toBeGreaterThan(initial * 1.4);
+    await page.getByRole('tab', { name: 'People', exact: true }).click();
+    await tab.click();
+    await expect.poll(readZoom).toBeGreaterThan(initial * 1.4);
+    await page.getByRole('button', { name: 'Fit chart' }).click();
+    await expect(zoom).toHaveText(`${initial}%`);
   });
 
   test('OT-006: Add Person validates first and last name (proposed smoke)', async ({ page }) => {

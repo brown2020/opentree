@@ -4,7 +4,7 @@ import { buildImportPlan } from '@/lib/gedcom/importPlan';
 import { planToRecords } from '@/lib/gedcom/testRecords';
 import { generateSyntheticGedcom } from '@/lib/gedcom/synthetic';
 import { buildFamilyIndex } from './familyIndex';
-import { FAN_SWEEP, ahnentafelTitle, arcPath, layoutFan, ringRadii, wedgeLabelPlacement } from './fanChart';
+import { FAN_SWEEP, ahnentafelTitle, arcPath, fitFan, layoutFan, ringRadii, wedgeLabelPlacement } from './fanChart';
 
 const indi = (id: string, sex: string) => `0 @${id}@ INDI\n1 NAME ${id} /X/\n1 SEX ${sex}`;
 const GED = [
@@ -44,6 +44,41 @@ describe('layoutFan', () => {
     expect(dad.endAngle).toBeCloseTo(mom.startAngle);
     expect(mom.endAngle).toBeCloseTo(FAN_SWEEP / 2);
     expect([dad.innerRadius, dad.outerRadius]).toEqual(ringRadii(1));
+  });
+
+  it('fits the drawn rings even when the generation limit is much higher', () => {
+    const fan = layoutFan(index(GED), 'Me', 19);
+    expect(fan.radius).toBe(ringRadii(3)[1]);
+    expect(fan.truncated).toBe(false);
+    for (const [width, height] of [[320, 640], [390, 844], [1440, 900], [844, 390], [960, 600]]) {
+      const { x, y, k } = fitFan(width, height, fan.radius);
+      expect(x).toBe(width / 2);
+      expect(x - fan.radius * k).toBeGreaterThanOrEqual(15);
+      expect(y - fan.radius * k).toBeGreaterThanOrEqual(75);
+      const bottom = Math.max(135, -Math.cos(FAN_SWEEP / 2) * fan.radius);
+      expect(y + bottom * k).toBeLessThanOrEqual(height - (width < 980 ? 127 : 103));
+    }
+  });
+
+  it('allows deep sparse lines and bounds repeated ancestors at complete rings', () => {
+    const people = Array.from({ length: 19 }, (_, i) => [indi(`P${i}`, 'M'), indi(`M${i}`, 'F')]).flat();
+    const tree = index([...people, '0 TRLR'].join('\n'));
+    for (let i = 1; i < 19; i++) {
+      tree.parents.set(`P${i - 1}`, [{ id: `P${i}`, pedigree: 'birth' }]);
+    }
+    const line = layoutFan(tree, 'P0', 19);
+    expect(line.wedges).toHaveLength(37);
+    expect(line.completeness[18].known).toBe(1);
+    expect(line.truncated).toBe(false);
+    for (let i = 1; i < 19; i++) {
+      const parents = tree.parents.get(`P${i - 1}`)!;
+      parents.push({ id: `M${i}`, pedigree: 'birth' });
+      tree.parents.set(`M${i - 1}`, parents);
+    }
+    const dense = layoutFan(tree, 'P0', 19);
+    expect(dense.truncated).toBe(true);
+    expect(dense.wedges.length).toBeLessThan(10000);
+    expect(dense.completeness.every(({ known, possible }) => known === possible)).toBe(true);
   });
 
   it('cuts loops in bad data and stays fast on a 3,000-person tree', () => {
