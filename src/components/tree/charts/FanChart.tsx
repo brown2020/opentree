@@ -1,228 +1,44 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, type RefObject } from 'react';
 import { select } from 'd3-selection';
-import { zoom as d3Zoom, zoomIdentity, type ZoomBehavior } from 'd3-zoom';
+import { zoom as d3Zoom, zoomIdentity, type ZoomBehavior, type ZoomTransform } from 'd3-zoom';
 import 'd3-transition';
 import type { Person } from '@/lib/types';
 import type { FamilyIndex } from '@/lib/tree/familyIndex';
-import { ahnentafelTitle, arcPath, layoutFan, wedgeLabelPlacement, type FanWedge } from '@/lib/tree/fanChart';
-import { birthYearOf, deathYearOf } from '@/lib/tree/search';
+import {
+  ahnentafelTitle,
+  arcPath,
+  fitFan,
+  layoutFan,
+  MAX_FAN_GENERATIONS,
+  wedgeLabelPlacement,
+  type FanWedge,
+} from '@/lib/tree/fanChart';
+import { isRenderableImageUrl } from '@/lib/utils/imageUrl';
+import styles from './fan.module.css';
+
+export interface FanCamera {
+  rootId: string;
+  generations: number;
+  radius: number;
+  transform: ZoomTransform;
+  width: number;
+  height: number;
+}
 
 interface FanChartProps {
   index: FamilyIndex;
   rootId: string;
   generations: number;
-  selectedId: string | null;
-  onSelect: (id: string | null) => void;
-  onRecenter: (id: string) => void;
-  /** Called when an empty wedge is chosen, with the person missing that parent. */
-  onUnknown?: (childId: string, ahnentafel: number) => void;
+  onGenerations: (count: number) => void;
+  onSelect: (wedge: FanWedge) => void;
+  getLifespanLabel: (person: Person) => string;
+  camera: RefObject<FanCamera | null>;
+  layoutPicker: React.ReactNode;
 }
 
-// One hue per grandparent line, so each quarter of the fan reads as a branch.
-const BRANCH_FILL = [
-  'fill-sky-100 dark:fill-sky-900/50',
-  'fill-teal-100 dark:fill-teal-900/50',
-  'fill-amber-100 dark:fill-amber-900/40',
-  'fill-rose-100 dark:fill-rose-900/40',
-];
-const PARENT_FILL = ['fill-sky-200 dark:fill-sky-800/60', 'fill-rose-200 dark:fill-rose-800/50'];
-
-function fillFor(w: FanWedge): string {
-  if (w.generation === 0) return 'fill-emerald-600';
-  if (w.generation === 1) return PARENT_FILL[w.ahnentafel - 2];
-  const branch = (w.ahnentafel >> (w.generation - 2)) - 4;
-  return BRANCH_FILL[branch];
-}
-
-function truncate(text: string, max: number): string {
-  return text.length > max ? `${text.slice(0, Math.max(1, max - 1))}…` : text;
-}
-
-function years(person: Person): string {
-  const b = birthYearOf(person);
-  const d = deathYearOf(person);
-  if (b === null && d === null) return '';
-  return `${b ?? '?'}–${d ?? (person.isLiving ? '' : '?')}`;
-}
-
-/**
- * Ancestor fan chart. Each quarter is one grandparent's line; empty wedges
- * mark ancestors the tree does not know yet. Pans and zooms with d3-zoom
- * without re-rendering React.
- */
-export function FanChart({ index, rootId, generations, selectedId, onSelect, onRecenter, onUnknown }: FanChartProps) {
-  const svgRef = useRef<SVGSVGElement>(null);
-  const groupRef = useRef<SVGGElement>(null);
-  const zoomRef = useRef<ZoomBehavior<SVGSVGElement, unknown> | null>(null);
-  const fan = useMemo(() => layoutFan(index, rootId, generations), [index, rootId, generations]);
-
-  useEffect(() => {
-    const svgEl = svgRef.current;
-    if (!svgEl) return;
-    const svg = select(svgEl);
-    const behavior = d3Zoom<SVGSVGElement, unknown>()
-      .scaleExtent([0.15, 4])
-      .on('zoom', (event) => groupRef.current?.setAttribute('transform', event.transform.toString()));
-    zoomRef.current = behavior;
-    svg.call(behavior).on('dblclick.zoom', null);
-    return () => {
-      svg.on('.zoom', null);
-      zoomRef.current = null;
-    };
-  }, []);
-
-  const fit = useCallback(
-    (duration = 400) => {
-      const svgEl = svgRef.current;
-      const behavior = zoomRef.current;
-      if (!svgEl || !behavior || !fan.radius) return;
-      const { width, height } = svgEl.getBoundingClientRect();
-      // The fan is open at the bottom: its height is about 1.7 radii.
-      const k = Math.max(0.15, Math.min(1.6, (width - 40) / (fan.radius * 2), (height - 40) / (fan.radius * 1.72)));
-      const tx = width / 2;
-      const ty = height / 2 + fan.radius * 0.14 * k;
-      select(svgEl).transition().duration(duration).call(behavior.transform, zoomIdentity.translate(tx, ty).scale(k));
-    },
-    [fan.radius]
-  );
-
-  useEffect(() => {
-    fit(0);
-    const svgEl = svgRef.current;
-    if (!svgEl || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(() => fit(0));
-    observer.observe(svgEl);
-    return () => observer.disconnect();
-  }, [fit]);
-
-  const zoomBy = (factor: number) => {
-    const svgEl = svgRef.current;
-    if (svgEl && zoomRef.current) select(svgEl).transition().duration(250).call(zoomRef.current.scaleBy, factor);
-  };
-
-  const buttonClass =
-    'flex h-9 w-9 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-600 shadow-sm hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700';
-
-  return (
-    <div className="relative h-full w-full overflow-hidden">
-      <svg ref={svgRef} className="h-full w-full cursor-grab touch-none select-none active:cursor-grabbing" role="group" aria-label="Fan chart of ancestors">
-        <g ref={groupRef}>
-          {fan.wedges.map((w) => {
-            const person = w.id ? index.byId.get(w.id) : undefined;
-            const selected = !!w.id && w.id === selectedId;
-            const d = arcPath(w.innerRadius, w.outerRadius, w.startAngle, w.endAngle);
-            const label = wedgeLabelPlacement(w);
-            const title = ahnentafelTitle(w.ahnentafel, person?.gender);
-            if (!person) {
-              const child = w.childId ? index.byId.get(w.childId) : undefined;
-              const missing = w.ahnentafel % 2 === 0 ? 'father' : 'mother';
-              return (
-                <g
-                  key={w.ahnentafel}
-                  role="button"
-                  tabIndex={0}
-                  aria-label={`Unknown ${missing} of ${child ? `${child.firstName} ${child.lastName}` : 'this person'}`}
-                  className="cursor-pointer focus:outline-none"
-                  onClick={(e) => { e.stopPropagation(); if (w.childId) onUnknown?.(w.childId, w.ahnentafel); }}
-                  onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && w.childId) onUnknown?.(w.childId, w.ahnentafel); }}
-                >
-                  <title>{`${title}: unknown ${missing} of ${child?.firstName ?? 'this person'}`}</title>
-                  <path d={d} className="fill-gray-50 stroke-gray-300 hover:fill-emerald-50 dark:fill-gray-900/40 dark:stroke-gray-600 dark:hover:fill-emerald-900/30" strokeDasharray="4,3" strokeWidth={1} />
-                  {w.generation <= 5 && (
-                    <text x={label.x} y={label.y} transform={`rotate(${label.rotate} ${label.x} ${label.y})`} textAnchor="middle" dominantBaseline="middle" className="pointer-events-none fill-gray-400 text-[16px] dark:fill-gray-500">
-                      +
-                    </text>
-                  )}
-                </g>
-              );
-            }
-            const name = w.generation === 0 ? person.firstName : `${person.firstName} ${person.lastName}`.trim();
-            const ringWidth = w.outerRadius - w.innerRadius;
-            const arcLen = (w.endAngle - w.startAngle) * ((w.innerRadius + w.outerRadius) / 2);
-            const room = label.radial ? ringWidth - 8 : Math.min(arcLen, 220) - 8;
-            const fontSize = w.generation === 0 ? 14 : w.generation <= 2 ? 12.5 : w.generation <= 4 ? 11 : 9.5;
-            const maxChars = Math.max(3, Math.floor(room / (fontSize * 0.56)));
-            const showYears = w.generation === 0 || (!label.radial && w.generation <= 4) || (label.radial && arcLen > fontSize * 2.4);
-            const lifespan = years(person);
-            return (
-              <g
-                key={w.ahnentafel}
-                role="button"
-                tabIndex={0}
-                aria-label={`${title}: ${person.firstName} ${person.lastName}${lifespan ? `, ${lifespan}` : ''}`}
-                aria-pressed={selected}
-                className="group cursor-pointer focus:outline-none"
-                onClick={(e) => { e.stopPropagation(); onSelect(selected ? null : person.id); }}
-                onDoubleClick={(e) => { e.stopPropagation(); onRecenter(person.id); }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') onSelect(selected ? null : person.id);
-                }}
-              >
-                <title>{`${title}: ${person.firstName} ${person.lastName}${lifespan ? ` (${lifespan})` : ''}`}</title>
-                <path
-                  d={d}
-                  className={`${fillFor(w)} ${selected ? 'stroke-emerald-600 dark:stroke-emerald-400' : 'stroke-white dark:stroke-gray-900'} transition-opacity group-hover:opacity-80 group-focus-visible:opacity-80`}
-                  strokeWidth={selected ? 3 : 1.5}
-                />
-                <text
-                  transform={`rotate(${label.rotate} ${label.x} ${label.y})`}
-                  x={label.x}
-                  y={label.y}
-                  textAnchor="middle"
-                  className={`pointer-events-none ${w.generation === 0 ? 'fill-white font-semibold' : 'fill-gray-800 dark:fill-gray-100'}`}
-                  style={{ fontSize }}
-                >
-                  <tspan x={label.x} dy={showYears && lifespan ? '-0.2em' : '0.35em'} className="font-medium">{truncate(name, maxChars)}</tspan>
-                  {showYears && lifespan && (
-                    <tspan x={label.x} dy="1.25em" className={w.generation === 0 ? 'fill-emerald-50' : 'fill-gray-500 dark:fill-gray-400'} style={{ fontSize: fontSize - 1.5 }}>
-                      {lifespan}
-                    </tspan>
-                  )}
-                </text>
-              </g>
-            );
-          })}
-        </g>
-      </svg>
-      <div className="absolute bottom-4 right-4 flex flex-col gap-2">
-        <button type="button" className={buttonClass} onClick={() => zoomBy(1.4)} aria-label="Zoom in" title="Zoom in">+</button>
-        <button type="button" className={buttonClass} onClick={() => zoomBy(1 / 1.4)} aria-label="Zoom out" title="Zoom out">−</button>
-        <button type="button" className={buttonClass} onClick={() => fit()} aria-label="Fit chart" title="Fit whole chart">
-          <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4" />
-          </svg>
-        </button>
-      </div>
-      <FanCompleteness completeness={fan.completeness} />
-    </div>
-  );
-}
-
-function FanCompleteness({ completeness }: { completeness: { generation: number; known: number; possible: number }[] }) {
-  const rows = completeness.filter((c) => c.generation > 0);
-  if (rows.length === 0) return null;
-  return (
-    <div className="absolute bottom-4 left-4 hidden w-56 rounded-xl border border-gray-200 bg-white/90 p-3 text-xs shadow-sm backdrop-blur sm:block dark:border-gray-700 dark:bg-gray-800/90">
-      <div className="mb-2 font-semibold text-gray-700 dark:text-gray-200">Ancestors found</div>
-      <ul className="space-y-1.5">
-        {rows.map((c) => {
-          const pct = Math.round((c.known / c.possible) * 100);
-          return (
-            <li key={c.generation} className="flex items-center gap-2">
-              <span className="w-24 shrink-0 text-gray-500 dark:text-gray-400">{generationName(c.generation)}</span>
-              <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-700">
-                <span className="block h-full rounded-full bg-emerald-500" style={{ width: `${pct}%` }} />
-              </span>
-              <span className="w-12 shrink-0 text-right tabular-nums text-gray-600 dark:text-gray-300">{c.known}/{c.possible}</span>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
-  );
-}
+const branches = ['#d4c7b5', '#bdd9b9', '#b6c9d4', '#d5bfbd'];
 
 export function generationName(generation: number): string {
   if (generation === 1) return 'Parents';
@@ -230,3 +46,338 @@ export function generationName(generation: number): string {
   if (generation === 3) return 'Great-grand.';
   return `${generation - 2}× great-grand.`;
 }
+
+function branchColor(w: FanWedge) {
+  const line = w.generation === 1 ? (w.ahnentafel - 2) * 2 : (w.ahnentafel >> (w.generation - 2)) - 4;
+  return branches[line];
+}
+
+function shorten(name: string, max: number) {
+  return name.length > max ? `${name.slice(0, max - 1)}…` : name;
+}
+
+function Label({ wedge: w, person, years }: { wedge: FanWedge; person?: Person; years: string }) {
+  const { x, y, rotate, radial } = wedgeLabelPlacement(w);
+  const arc = ((w.endAngle - w.startAngle) * (w.innerRadius + w.outerRadius)) / 2;
+  const thickness = w.outerRadius - w.innerRadius;
+  const room = (radial ? thickness : Math.min(arc, 235)) - 10;
+  const name = person ? `${person.firstName} ${person.lastName}`.trim() : '+';
+  const size = Math.min(
+    w.generation <= 2 ? 20 : 15,
+    (radial ? arc : thickness) * 0.62,
+    Math.max(10, room / (name.length * 0.55))
+  );
+  if (size < 1.5) return null;
+  const max = Math.floor(room / (size * 0.54));
+  const showYears = years && (!radial || arc > size * 2.2);
+  const level = w.generation <= 2 ? 'near' : size >= 10 ? 'middle' : size >= 5 ? 'far' : 'fine';
+  return (
+    <g transform={`translate(${x} ${y}) rotate(${rotate})`} data-level={level} className={styles.label}>
+      {person && level === 'near' && (
+        <text className={styles.short} fontSize={30} dy=".32em">
+          {shorten(person.firstName, Math.floor(room / 17))}
+        </text>
+      )}
+      <text className={styles.full} fontSize={size} dy={showYears ? '-.1em' : '.32em'}>
+        {shorten(name, max)}
+        {showYears && (
+          <tspan x="0" dy="1.45em" fontSize={size * 0.72} opacity=".75">
+            {shorten(years, Math.floor(max * 1.3))}
+          </tspan>
+        )}
+      </text>
+    </g>
+  );
+}
+
+function Portrait({ person, years }: { person: Person; years: string }) {
+  return (
+    <g textAnchor="middle" className={`font-serif ${styles.portrait}`}>
+      <rect x="-43" y="-48" width="86" height="96" rx="8" fill="white" />
+      {isRenderableImageUrl(person.profilePhotoUrl) ? (
+        <image
+          href={person.profilePhotoUrl}
+          x="-40"
+          y="-45"
+          width="80"
+          height="90"
+          preserveAspectRatio="xMidYMid slice"
+        />
+      ) : (
+        <>
+          <rect x="-40" y="-45" width="80" height="90" rx="6" fill="#e7e8dc" />
+          <text y="11" fontSize="34" fontStyle="italic" fill="#525c46">
+            {person.firstName[0]}
+            {person.lastName[0]}
+          </text>
+        </>
+      )}
+      <text y="70" fontSize="18" fill="currentColor">
+        {shorten(`${person.firstName} ${person.lastName}`, 22)}
+      </text>
+      <text y="88" fontSize="13" opacity=".8" fill="currentColor">
+        {years}
+      </text>
+    </g>
+  );
+}
+
+const motion = (ms: number) => (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : ms);
+
+export function FanChart({
+  index,
+  rootId,
+  generations,
+  onGenerations,
+  onSelect,
+  getLifespanLabel,
+  camera,
+  layoutPicker,
+}: FanChartProps) {
+  const svgRef = useRef<SVGSVGElement>(null);
+  const groupRef = useRef<SVGGElement>(null);
+  const tipRef = useRef<HTMLDivElement>(null);
+  const percentRef = useRef<HTMLOutputElement>(null);
+  const zoomRef = useRef<ZoomBehavior<SVGSVGElement, unknown> | null>(null);
+  const fan = useMemo(() => layoutFan(index, rootId, generations), [index, rootId, generations]);
+
+  const fit = useCallback(
+    (animate: boolean) => {
+      const el = svgRef.current;
+      const zoom = zoomRef.current;
+      if (!el || !zoom || !fan.radius) return;
+      const { width, height } = el.getBoundingClientRect();
+      const { x, y, k } = fitFan(width, height, fan.radius);
+      const transform = zoomIdentity.translate(x, y).scale(k);
+      const svg = select(el).interrupt();
+      if (animate) svg.transition().duration(motion(560)).call(zoom.transform, transform);
+      else svg.call(zoom.transform, transform);
+    },
+    [fan.radius]
+  );
+
+  useEffect(() => {
+    const el = svgRef.current!;
+    const svg = select(el);
+    let { width, height } = el.getBoundingClientRect();
+    // Keep pan/zoom off React's render path, even across thousands of sectors.
+    const zoom = d3Zoom<SVGSVGElement, unknown>()
+      .scaleExtent([0.02, 32])
+      .clickDistance(4)
+      .on('zoom', ({ transform }: { transform: ZoomTransform }) => {
+        groupRef.current?.setAttribute('transform', transform.toString());
+        if (tipRef.current) tipRef.current.hidden = true;
+        const k = transform.k;
+        const detail = k < 0.45 ? 'overview' : k < 0.8 ? 'middle' : k < 1.8 ? 'far' : 'fine';
+        if (el.dataset.detail !== detail) el.dataset.detail = detail;
+        if (percentRef.current) percentRef.current.value = `${Math.round(k * 100)}%`;
+        camera.current = { rootId, generations, radius: fan.radius, transform, width, height };
+      });
+    zoomRef.current = zoom;
+    svg.call(zoom).on('dblclick.zoom', null);
+    const saved = camera.current;
+    if (
+      saved &&
+      saved.rootId === rootId &&
+      saved.generations === generations &&
+      saved.radius === fan.radius &&
+      saved.width === width &&
+      saved.height === height
+    ) {
+      svg.call(zoom.transform, saved.transform);
+    } else fit(false);
+    const observer = new ResizeObserver(() => {
+      const size = el.getBoundingClientRect();
+      if (size.width === width && size.height === height) return;
+      ({ width, height } = size);
+      fit(false);
+    });
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      svg.interrupt().on('.zoom', null);
+      zoomRef.current = null;
+    };
+  }, [camera, rootId, generations, fit, fan.radius]);
+
+  const zoomBy = (factor: number) => {
+    if (svgRef.current && zoomRef.current) {
+      select(svgRef.current).transition().duration(motion(230)).call(zoomRef.current.scaleBy, factor);
+    }
+  };
+
+  return (
+    <>
+      <svg
+        ref={svgRef}
+        className={`${styles.chart} h-full w-full cursor-grab touch-none select-none active:cursor-grabbing`}
+        role="group"
+        aria-label="Fan chart of ancestors"
+        aria-describedby="fan-instructions"
+      >
+        <desc id="fan-instructions">Use the arrow keys to move through generations and Enter to inspect a person.</desc>
+        <g ref={groupRef}>
+          <FanSectors
+            wedges={fan.wedges}
+            index={index}
+            onSelect={onSelect}
+            getLifespanLabel={getLifespanLabel}
+            tipRef={tipRef}
+          />
+        </g>
+      </svg>
+      <div
+        ref={tipRef}
+        hidden
+        aria-hidden
+        className="pointer-events-none fixed max-w-[80vw] truncate rounded-full bg-stone-900 px-3 py-1.5 text-sm text-white"
+      />
+      {fan.truncated && (
+        <p role="status" className="absolute inset-x-4 top-20 text-center text-xs">
+          Showing {fan.completeness.length} generations. Center on an ancestor to see more.
+        </p>
+      )}
+      <div className={styles.controls}>
+        <label className={`${styles.pill} ${styles.depth}`}>
+          <svg
+            width="17"
+            height="17"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            aria-hidden
+          >
+            <path d="m3 8 9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5" />
+          </svg>
+          <span aria-hidden>{generations} gen. ⌄</span>
+          <select aria-label="Generations" value={generations} onChange={(e) => onGenerations(Number(e.target.value))}>
+            {Array.from({ length: MAX_FAN_GENERATIONS - 1 }, (_, i) => (
+              <option key={i} value={i + 2}>
+                {i + 2} generations
+              </option>
+            ))}
+          </select>
+        </label>
+        {layoutPicker}
+        <div className={styles.pill}>
+          <button type="button" onClick={() => zoomBy(1 / 1.45)} aria-label="Zoom out">
+            −
+          </button>
+          <output aria-live="off" aria-label="Zoom" className="min-w-10 text-center tabular-nums" ref={percentRef} />
+          <button type="button" onClick={() => zoomBy(1.45)} aria-label="Zoom in">
+            +
+          </button>
+        </div>
+        <button
+          type="button"
+          className={styles.pill}
+          onClick={() => fit(true)}
+          aria-label="Fit chart"
+          title="Fit whole chart"
+        >
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            aria-hidden
+          >
+            <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+          </svg>
+        </button>
+      </div>
+      <details className={styles.completeness}>
+        <summary>Ancestors found</summary>
+        {fan.completeness.slice(1).map(({ generation, known, possible }) => (
+          <div key={generation} className="flex justify-between gap-5 py-0.5 tabular-nums">
+            <span>{generationName(generation)}</span>
+            <span>
+              {known}/{possible.toLocaleString()}
+            </span>
+          </div>
+        ))}
+      </details>
+    </>
+  );
+}
+
+// Opening the drawer should not re-render thousands of SVG paths.
+const FanSectors = memo(function FanSectors({
+  wedges,
+  index,
+  onSelect,
+  getLifespanLabel,
+  tipRef,
+}: Pick<FanChartProps, 'index' | 'onSelect' | 'getLifespanLabel'> & {
+  wedges: FanWedge[];
+  tipRef: RefObject<HTMLDivElement | null>;
+}) {
+  return wedges.map((w) => {
+    const person = w.id ? index.byId.get(w.id) : undefined;
+    const child = w.childId ? index.byId.get(w.childId) : undefined;
+    const years = person ? getLifespanLabel(person) : '';
+    const name = person
+      ? `${person.firstName} ${person.lastName}`
+      : `Unknown ${w.ahnentafel % 2 ? 'mother' : 'father'} of ${child?.firstName} ${child?.lastName}`;
+    const relationship = w.generation === 0 ? 'Chart center' : ahnentafelTitle(w.ahnentafel, person?.gender);
+    const title = person ? `${relationship}: ${name} ${years}` : name;
+    const activate = () => {
+      if (tipRef.current) tipRef.current.hidden = true;
+      onSelect(w);
+    };
+    return (
+      <g
+        key={w.ahnentafel}
+        role="button"
+        tabIndex={w.generation === 0 ? 0 : -1}
+        aria-label={title}
+        className={styles.wedge}
+        onClick={activate}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            activate();
+            return;
+          }
+          // Keep the entire chart one tab stop, even with thousands of ancestors.
+          if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
+          event.preventDefault();
+          const previous = event.key === 'ArrowLeft' || event.key === 'ArrowUp';
+          const target = previous ? event.currentTarget.previousElementSibling : event.currentTarget.nextElementSibling;
+          if (target instanceof SVGElement) target.focus({ preventScroll: true });
+        }}
+        onPointerMove={(event) => {
+          const tip = tipRef.current;
+          if (!tip || event.buttons || event.pointerType !== 'mouse') return;
+          tip.hidden = false;
+          if (tip.textContent !== name) tip.textContent = name;
+          tip.style.left = `${Math.max(8, Math.min(event.clientX - tip.offsetWidth / 2, window.innerWidth - tip.offsetWidth - 8))}px`;
+          tip.style.top = `${event.clientY < 52 ? event.clientY + 18 : event.clientY - 42}px`;
+        }}
+        onPointerLeave={() => {
+          if (tipRef.current) tipRef.current.hidden = true;
+        }}
+      >
+        {w.generation === 0 && person ? (
+          <Portrait person={person} years={years} />
+        ) : (
+          <>
+            <path
+              d={arcPath(w.innerRadius, w.outerRadius, w.startAngle, w.endAngle)}
+              fill={branchColor(w)}
+              fillOpacity={person ? Math.max(0.52, 1 - (w.generation - 1) * 0.032) : 0.09}
+              stroke={person ? '#fff' : 'currentColor'}
+              strokeOpacity={person ? 0.76 : 0.18}
+              strokeWidth={person ? Math.min(1, (w.endAngle - w.startAngle) * w.innerRadius * 0.12) : 0.7}
+              strokeDasharray={person ? undefined : '4 5'}
+            />
+            <Label wedge={w} person={person} years={years} />
+          </>
+        )}
+      </g>
+    );
+  });
+});

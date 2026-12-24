@@ -63,7 +63,7 @@ OpenTree is a fully client-rendered Next.js app. Users authenticate via Firebase
 | Onboarding wizard | ✅ | 3-step first-tree flow when user has zero trees |
 | Dashboard | ✅ | Owned + shared trees, person counts, activity summary |
 | Create / delete trees | ✅ | Cascade delete of persons, relationships, members, activity, storage |
-| Tree views | ✅ | Pedigree (ancestors), fan chart, descendants, family group, and connected (D3) views; pan/zoom; jump-to-person; fast at 3,000+ people |
+| Tree views | ✅ | Full-screen ancestor fan by default when the home person has a known parent; otherwise Connected. Pedigree, descendants and family group are also available. The fan remembers pan/zoom across views and opens Story, Family, Sources and Notes without leaving the chart. |
 | Places & time | ✅ | Ancestral journey by generation, direct-line border crossings, migration routes, births by decade by country (no geographic map yet) |
 | People search & indexes | ✅ | Name (prefix + Soundex), birth/death ranges, any place, gender, living; surname and place indexes |
 | In-tree search | ✅ | Header search jumps the current chart to a person |
