@@ -17,6 +17,7 @@ import { db } from '@/lib/firebase/config';
 import { RESTRICTED_PROFILE_ID } from '@/lib/firebase/personRecords';
 import { uploadPhoto, deleteFile } from '@/lib/firebase/storage';
 import { logTreeActivity } from '@/lib/firebase/activity';
+import { uploadThenRecord } from '@/lib/utils/mediaUpload';
 import { useAuth } from './useAuth';
 import type { Photo, PhotoFormData } from '@/lib/types';
 
@@ -93,29 +94,19 @@ export function usePhotos(
     };
   }, [treeId, personId]);
 
-  const upload = async (
-    file: File,
-    data?: PhotoFormData
-  ): Promise<string | null> => {
-    if (!user || !treeId || !personId || !treeOwnerId) return null;
+  /** Throws an Error with a user-facing message when the upload fails. */
+  const upload = async (file: File, data?: PhotoFormData): Promise<string> => {
+    if (!user || !treeId || !personId || !treeOwnerId) {
+      throw new Error(`"${file.name}" can't be uploaded until you're signed in and the tree has loaded.`);
+    }
 
-    try {
-      // Generate a temporary ID for storage path
-      const tempId = crypto.randomUUID();
-
-      // Upload file to storage first (so we don't create orphaned Firestore docs)
-      const { url, storagePath } = await uploadPhoto(
-        treeOwnerId,
-        treeId,
-        personId,
-        file,
-        tempId
-      );
-
-      // Create Firestore document with the actual URL
-      const docRef = await addDoc(
-        collection(db, 'trees', treeId, 'persons', personId, 'photos'),
-        {
+    const docRef = await uploadThenRecord({
+      kind: 'photo',
+      fileName: file.name,
+      putFile: () =>
+        uploadPhoto(treeOwnerId, treeId, personId, file, crypto.randomUUID()),
+      recordFile: ({ url, storagePath }) =>
+        addDoc(collection(db, 'trees', treeId, 'persons', personId, 'photos'), {
           url,
           thumbnailUrl: url,
           caption: data?.caption || null,
@@ -123,24 +114,19 @@ export function usePhotos(
           isProfilePhoto: data?.isProfilePhoto || false,
           storagePath,
           createdAt: serverTimestamp(),
-        }
-      );
+        }),
+      removeFile: ({ storagePath }) => deleteFile(storagePath),
+    });
 
-      await fetchPhotos();
-      if (user) {
-        await logTreeActivity(
-          treeId,
-          { userId: user.uid, userDisplayName: user.displayName },
-          'photo_added',
-          data?.caption ? `Added photo: ${data.caption}` : 'Added a photo',
-          personId
-        );
-      }
-      return docRef.id;
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to upload photo');
-      return null;
-    }
+    await fetchPhotos();
+    await logTreeActivity(
+      treeId,
+      { userId: user.uid, userDisplayName: user.displayName },
+      'photo_added',
+      data?.caption ? `Added photo: ${data.caption}` : 'Added a photo',
+      personId
+    );
+    return docRef.id;
   };
 
   const update = async (

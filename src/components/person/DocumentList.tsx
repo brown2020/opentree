@@ -8,7 +8,9 @@ import { Input } from '@/components/ui/Input';
 import { FileUpload } from '@/components/ui/FileUpload';
 import { Modal, ConfirmModal } from '@/components/ui/Modal';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import { ErrorAlert } from '@/components/ui/ErrorAlert';
 import { useDocuments } from '@/lib/hooks/useDocuments';
+import { uploadErrorMessage } from '@/lib/utils/mediaUpload';
 import { timestampToDate } from '@/lib/firebase/firestore';
 import { DOCUMENT_TYPE_LABELS } from '@/lib/types';
 import type { Document, DocumentFormData } from '@/lib/types';
@@ -28,6 +30,7 @@ export function DocumentList({ treeId, personId, treeOwnerId }: DocumentListProp
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [deleteDoc, setDeleteDoc] = useState<Document | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -39,6 +42,7 @@ export function DocumentList({ treeId, personId, treeOwnerId }: DocumentListProp
 
   const handleFileSelect = (files: File[]) => {
     if (files.length > 0) {
+      setUploadError(null);
       setSelectedFile(files[0]);
       setUploadModalOpen(true);
     }
@@ -48,6 +52,7 @@ export function DocumentList({ treeId, personId, treeOwnerId }: DocumentListProp
     if (!selectedFile) return;
 
     setUploading(true);
+    setUploadError(null);
     try {
       await upload(selectedFile, {
         ...data,
@@ -57,10 +62,21 @@ export function DocumentList({ treeId, personId, treeOwnerId }: DocumentListProp
       setSelectedFile(null);
       reset();
     } catch (error) {
-      console.error('Failed to upload document:', error);
+      setUploadError(
+        error instanceof Error
+          ? error.message
+          : uploadErrorMessage(error, 'document', selectedFile.name)
+      );
     } finally {
       setUploading(false);
     }
+  };
+
+  const closeUploadModal = () => {
+    setUploadModalOpen(false);
+    setSelectedFile(null);
+    setUploadError(null);
+    reset();
   };
 
   const handleDelete = async () => {
@@ -109,11 +125,16 @@ export function DocumentList({ treeId, personId, treeOwnerId }: DocumentListProp
 
   return (
     <div className="space-y-6">
+      {!uploadModalOpen && (
+        <ErrorAlert message={uploadError} onDismiss={() => setUploadError(null)} />
+      )}
+
       <FileUpload
         onUpload={handleFileSelect}
+        onReject={(messages) => setUploadError(messages.join('\n'))}
         accept={{
           'application/pdf': ['.pdf'],
-          'image/*': ['.png', '.jpg', '.jpeg', '.gif', '.tiff'],
+          'image/*': ['.png', '.jpg', '.jpeg', '.gif', '.webp'],
         }}
         maxFiles={1}
       />
@@ -217,21 +238,13 @@ export function DocumentList({ treeId, personId, treeOwnerId }: DocumentListProp
       {/* Upload details modal */}
       <Modal
         isOpen={uploadModalOpen}
-        onClose={() => {
-          setUploadModalOpen(false);
-          setSelectedFile(null);
-          reset();
-        }}
+        onClose={closeUploadModal}
         title="Document Details"
         footer={
           <>
             <Button
               variant="outline"
-              onClick={() => {
-                setUploadModalOpen(false);
-                setSelectedFile(null);
-                reset();
-              }}
+              onClick={closeUploadModal}
               disabled={uploading}
             >
               Cancel
@@ -243,6 +256,7 @@ export function DocumentList({ treeId, personId, treeOwnerId }: DocumentListProp
         }
       >
         <form className="space-y-4">
+          <ErrorAlert message={uploadError} />
           <Input
             label="Document Name"
             placeholder={selectedFile?.name}

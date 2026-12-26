@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import Image from 'next/image';
 import { useAuth } from '@/lib/hooks/useAuth';
 import {
   updateProfile,
@@ -18,8 +17,7 @@ import {
 } from 'firebase/storage';
 import { auth, db, storage } from '@/lib/firebase/config';
 import { useAuthStore } from '@/lib/stores/authStore';
-import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
+import { uploadErrorMessage } from '@/lib/utils/mediaUpload';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import {
   SettingsProfilePanel,
@@ -112,6 +110,8 @@ export default function SettingsPage() {
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    // Clear the input so picking the same file again after a failure fires onChange.
+    e.target.value = '';
     if (!file || !auth?.currentUser) return;
 
     // Validate
@@ -143,9 +143,7 @@ export default function SettingsPage() {
         useAuthStore.getState().setUser({ ...storeUser, photoURL: url });
       }
     } catch (err) {
-      setProfileError(
-        err instanceof Error ? err.message : 'Failed to upload photo'
-      );
+      setProfileError(uploadErrorMessage(err, 'profile photo', file.name));
     } finally {
       setPhotoUploading(false);
     }

@@ -52,7 +52,7 @@ export function SettingsProfilePanel(props: {
             {p.email}
           </p>
         </div>
-        {p.profileError && <p className="text-sm text-red-600 dark:text-red-400">{p.profileError}</p>}
+        {p.profileError && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{p.profileError}</p>}
         {p.profileSuccess && (
           <p className="text-sm text-emerald-600 dark:text-emerald-400">Profile updated successfully.</p>
         )}

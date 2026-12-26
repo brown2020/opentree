@@ -1,10 +1,13 @@
 'use client';
 
 import { useCallback } from 'react';
-import { useDropzone } from 'react-dropzone';
+import { useDropzone, type FileRejection } from 'react-dropzone';
+import { rejectedFileMessage } from '@/lib/utils/mediaUpload';
 
 interface FileUploadProps {
   onUpload: (files: File[]) => void;
+  /** Called with one message per file the picker refused (wrong type, too large, too many). */
+  onReject?: (messages: string[]) => void;
   accept?: Record<string, string[]>;
   maxFiles?: number;
   maxSize?: number;
@@ -14,6 +17,7 @@ interface FileUploadProps {
 
 export function FileUpload({
   onUpload,
+  onReject,
   accept = {
     'image/*': ['.png', '.jpg', '.jpeg', '.gif', '.webp'],
   },
@@ -24,13 +28,24 @@ export function FileUpload({
 }: FileUploadProps) {
   const onDrop = useCallback(
     (acceptedFiles: File[]) => {
-      onUpload(acceptedFiles);
+      if (acceptedFiles.length > 0) onUpload(acceptedFiles);
     },
     [onUpload]
   );
 
+  const onDropRejected = useCallback(
+    (rejections: FileRejection[]) => {
+      const messages = Array.from(
+        new Set(rejections.map((r) => rejectedFileMessage(r, maxSize)))
+      );
+      onReject?.(messages);
+    },
+    [onReject, maxSize]
+  );
+
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
+    onDropRejected,
     accept,
     maxFiles,
     maxSize,

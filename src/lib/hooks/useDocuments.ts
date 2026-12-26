@@ -16,6 +16,7 @@ import {
 import { db } from '@/lib/firebase/config';
 import { uploadDocument, deleteFile } from '@/lib/firebase/storage';
 import { logTreeActivity } from '@/lib/firebase/activity';
+import { uploadThenRecord } from '@/lib/utils/mediaUpload';
 import { useAuth } from './useAuth';
 import type { Document, DocumentFormData } from '@/lib/types';
 
@@ -94,31 +95,22 @@ export function useDocuments(
     };
   }, [treeId, personId]);
 
-  const upload = async (
-    file: File,
-    data: DocumentFormData
-  ): Promise<string | null> => {
-    if (!user || !treeId || !personId || !treeOwnerId) return null;
+  /** Throws an Error with a user-facing message when the upload fails. */
+  const upload = async (file: File, data: DocumentFormData): Promise<string> => {
+    if (!user || !treeId || !personId || !treeOwnerId) {
+      throw new Error(`"${file.name}" can't be uploaded until you're signed in and the tree has loaded.`);
+    }
 
-    try {
-      // Generate a temporary ID for storage path
-      const tempId = crypto.randomUUID();
-
-      // Upload file to storage first (so we don't create orphaned Firestore docs)
-      const { url, storagePath } = await uploadDocument(
-        treeOwnerId,
-        treeId,
-        personId,
-        file,
-        tempId
-      );
-
-      // Create Firestore document with the actual URL
-      const docRef = await addDoc(
-        collection(db, 'trees', treeId, 'persons', personId, 'documents'),
-        {
+    const docName = data.name || file.name;
+    const docRef = await uploadThenRecord({
+      kind: 'document',
+      fileName: file.name,
+      putFile: () =>
+        uploadDocument(treeOwnerId, treeId, personId, file, crypto.randomUUID()),
+      recordFile: ({ url, storagePath }) =>
+        addDoc(collection(db, 'trees', treeId, 'persons', personId, 'documents'), {
           url,
-          name: data.name || file.name,
+          name: docName,
           type: data.type,
           description: data.description || null,
           date: data.date ? Timestamp.fromDate(data.date) : null,
@@ -126,27 +118,19 @@ export function useDocuments(
           fileSize: file.size,
           mimeType: file.type,
           createdAt: serverTimestamp(),
-        }
-      );
+        }),
+      removeFile: ({ storagePath }) => deleteFile(storagePath),
+    });
 
-      await fetchDocuments();
-      if (user) {
-        const docName = data.name || file.name;
-        await logTreeActivity(
-          treeId,
-          { userId: user.uid, userDisplayName: user.displayName },
-          'document_added',
-          `Added document: ${docName}`,
-          personId
-        );
-      }
-      return docRef.id;
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Failed to upload document'
-      );
-      return null;
-    }
+    await fetchDocuments();
+    await logTreeActivity(
+      treeId,
+      { userId: user.uid, userDisplayName: user.displayName },
+      'document_added',
+      `Added document: ${docName}`,
+      personId
+    );
+    return docRef.id;
   };
 
   const update = async (

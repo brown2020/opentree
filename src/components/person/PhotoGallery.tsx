@@ -7,7 +7,9 @@ import { Button } from '@/components/ui/Button';
 import { FileUpload } from '@/components/ui/FileUpload';
 import { ConfirmModal } from '@/components/ui/Modal';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import { ErrorAlert } from '@/components/ui/ErrorAlert';
 import { usePhotos } from '@/lib/hooks/usePhotos';
+import { summarizeUploadFailures, uploadErrorMessage } from '@/lib/utils/mediaUpload';
 import { isRenderableImageUrl } from '@/lib/utils/imageUrl';
 import { timestampToDate } from '@/lib/firebase/firestore';
 import type { Photo } from '@/lib/types';
@@ -25,16 +27,22 @@ export function PhotoGallery({ treeId, personId, treeOwnerId }: PhotoGalleryProp
     treeOwnerId
   );
   const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [selectedPhoto, setSelectedPhoto] = useState<Photo | null>(null);
   const [deletePhoto, setDeletePhoto] = useState<Photo | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
   const handleUpload = async (files: File[]) => {
     setUploading(true);
+    setUploadError(null);
     try {
-      await Promise.all(files.map((file) => upload(file)));
-    } catch (error) {
-      console.error('Failed to upload photo:', error);
+      const results = await Promise.allSettled(files.map((file) => upload(file)));
+      const failures = results.flatMap((r) =>
+        r.status === 'rejected'
+          ? [r.reason instanceof Error ? r.reason.message : uploadErrorMessage(r.reason, 'photo')]
+          : []
+      );
+      setUploadError(summarizeUploadFailures(failures, files.length, 'photo'));
     } finally {
       setUploading(false);
     }
@@ -65,8 +73,11 @@ export function PhotoGallery({ treeId, personId, treeOwnerId }: PhotoGalleryProp
 
   return (
     <div className="space-y-6">
+      <ErrorAlert message={uploadError} onDismiss={() => setUploadError(null)} />
+
       <FileUpload
         onUpload={handleUpload}
+        onReject={(messages) => setUploadError(messages.join('\n'))}
         accept={{ 'image/*': ['.png', '.jpg', '.jpeg', '.gif', '.webp'] }}
         maxFiles={10}
         disabled={uploading}
