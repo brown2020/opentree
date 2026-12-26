@@ -1,21 +1,24 @@
 # OpenTree
 
-A free, open-source family tree builder. Create trees, link relationships, visualize pedigrees with D3, attach photos and documents, collaborate with relatives, and export your data (GEDCOM + ZIP) without a subscription lock-in. Live demo: [opentree-brown.vercel.app](https://opentree-brown.vercel.app/).
+A free, open-source family tree builder. Create trees, link relationships, explore your ancestors in a full-screen fan chart, attach photos and documents, collaborate with relatives, and export your data (GEDCOM + ZIP) without subscriptions or lock-in. An optional AI research assistant, grounded in your tree's own evidence, runs on pay-as-you-go credits. Live demo: [opentreeai.vercel.app](https://opentreeai.vercel.app).
 
 ## Features
 
-Verified from the current codebase:
+Verified from the current codebase (v0.3.0):
 
 - Auth: email/password (with email verification), Google OAuth, email link (passwordless), password reset
 - Onboarding wizard for the first tree; dashboard of owned and shared trees
-- D3 family-tree visualization (custom layout, zoom/pan, re-root) plus list view and in-tree search
-- Person CRUD with biographical fields, living flag, duplicate warnings
+- Full-screen ancestor fan view (the default when the home person has a known parent): pan/zoom that persists across views, people search, and a person drawer that opens Story, Family, Sources, and Notes plus photos and documents without leaving the chart. From the drawer you can re-center, set the home person, link relatives, or delete a person
+- Pedigree, descendant, family-group, and connected D3 views (custom layout, zoom/pan, re-root), a list/People table, and in-tree search
+- Person CRUD with biographical fields, living flag, duplicate warnings; Delete Person from the profile, edit page, chart popover, and People table (owners and editors)
 - Relationships (parent/child/spouse) with validation helpers; relationship calculator (BFS path / cousin degree)
-- Person detail: overview, photos, documents, timeline events
+- Person detail: overview, photos, documents, timeline events; failed uploads (for example a Storage permission or network error) show a clear message
 - GEDCOM 5.5.1 import sized for Ancestry exports (facts, qualified dates, alternate names, step/adoptive links, notes, sources and citations, media links, vendor tags) with preview and progress; full-fidelity GEDCOM export and ZIP backup
-- Pedigree, descendant, family-group, and connected views that stay fast at 3,000+ people; people search (name, Soundex, dates, places) with surname and place indexes
+- Chart views stay fast at 3,000+ people; people search (name, Soundex, dates, places) with surname and place indexes
 - Ancestry-style person page: facts and events timeline, family panel, notes, sources, media
 - Tree Checker data-quality rules and a relationship calculator with common ancestors
+- **AI research assistant** (person page, owners and editors only): ask questions answered only from the person's and close family's facts, with `F#` citations and evidence grades; get next research steps plus free FamilySearch, Find a Grave, and Chronicling America search links; polish a life story without changing recorded dates or places. Living people are redacted server-side, answers are grounding-checked, and spend is capped at $20/month. See [docs/AI_ASSISTANT.md](docs/AI_ASSISTANT.md)
+- **AI credits:** every account gets 1,000 free credits (ask 10, research steps 15, story 20). More can be bought as one-time Stripe credit packs, never a subscription: Starter $9.99 / 1,000, Top-Up $19.99 / 2,000, Researcher $49.99 / 5,000, Credit Pack $99.99 / 10,000. Failed requests are refunded. See [docs/PAYMENTS.md](docs/PAYMENTS.md). Everything else in OpenTree is free
 - Sharing: invite by email (viewer/editor), pending invites; public tree route `/tree/[treeId]/public`
 - Living-person privacy: no death record and born under 100 years ago means only the owner and editors see details
 - Activity feed, user settings (profile, password, theme), dark mode (system/light/dark)
@@ -25,18 +28,21 @@ Verified from the current codebase:
 
 | Area | Choice | Version (package.json) |
 | --- | --- | --- |
-| Framework | Next.js (App Router) | ^16.4.5 |
+| Framework | Next.js (App Router) | ^16.5.0 |
 | UI | React | ^19.3.1 |
 | Language | TypeScript | ^6.0.3 |
-| Styling | Tailwind CSS | ^4.3.4 |
-| State | Zustand | ^5.0.16 |
-| Forms | react-hook-form + Zod + `@hookform/resolvers` | ^7.91.0 / ^4.6.7 / ^7.0.2 |
+| Styling | Tailwind CSS | ^4.3.5 |
+| State | Zustand | ^5.1.0 |
+| Forms | react-hook-form + Zod + `@hookform/resolvers` | ^7.92.0 / ^4.6.7 / ^7.0.10 |
 | Visualization | d3-selection / d3-zoom / d3-transition | ^3.x |
-| Backend | Firebase Auth, Firestore, Storage (client SDK) | ^13.2.0 |
+| Backend | Firebase Auth, Firestore, Storage (client SDK) | ^13.4.0 |
+| Server (AI + credits only) | firebase-admin (Firestore), jose (ID-token verification) | ^14.5.1 / ^6.2.19 |
+| AI | Vercel AI SDK (`ai`) via Vercel AI Gateway | ^7.1.0 |
+| Payments | Stripe (`stripe`, `@stripe/react-stripe-js`, `@stripe/stripe-js`): one-time PaymentIntents | ^23.2.0 / ^8.0.0 / ^10.5.0 |
 | Export | jszip, custom GEDCOM helpers | — |
-| Tests | Vitest | ^5.1.0 |
+| Tests | Vitest, Playwright (e2e) | ^5.1.2 / ^1.65.2 |
 
-No Stripe or AI providers in this repo.
+Almost everything runs in the browser against Firebase. The only server code is the route gate (`src/proxy.ts`), `/api/session`, the AI assistant routes (`/api/ai/*`), and the credits/Stripe routes (`/api/credits/*`, `/api/stripe/webhook`). Server-only modules live in `src/lib/server/`.
 
 ## Project structure
 
@@ -44,23 +50,32 @@ No Stripe or AI providers in this repo.
 src/
   app/
     (auth)/          # login, signup, forgot-password, verify-email, email-link
-    (dashboard)/     # home, settings, tree/[treeId], person/[personId]/…
+    (dashboard)/     # home, settings, credits (+ checkout, success), tree/[treeId], person/[personId]/…
     (public)/        # tree/[treeId]/public
     api/session/     # UI gate cookie (verified | pending | cleared)
-  components/        # auth, person, tree, settings, ui, providers
+    api/ai/          # assistant + status (server-side, Firebase ID token required)
+    api/credits/     # balance, payment-intent, confirm
+    api/stripe/      # signed webhook (payment_intent.succeeded)
+  components/        # auth, credits, person, tree (incl. charts/ fan workspace + drawer), settings, ui, providers
   lib/
+    ai/              # assistant context, redaction, prompts, grounding, budget, handler (pure, testable)
+    credits/         # packs, costs, payment verification, handlers
+    server/          # server-only: ID-token verification, firebase-admin, usage + credit stores
     firebase/        # config, auth, firestore, storage, members, activity, …
     gedcom/          # GEDCOM 5.5.1 lexer, dates, parser, import plan, export, synthetic generator
-    tree/            # family index, chart layouts, search, Tree Checker, GEDCOM commit
-    person/          # person-page life events and sources
-    hooks/ stores/ types/ utils/ auth/
+    tree/            # family index, chart layouts (incl. fan), search, Tree Checker, GEDCOM commit
+    person/          # person-page life events, sources, life story
+    hooks/ stores/ types/ utils/ auth/ api/
   proxy.ts           # Next.js proxy/middleware-style route gates
-scripts/             # gedcom:inspect, gedcom:synthetic, emulator:seed (run with tsx)
+scripts/             # gedcom:inspect, gedcom:synthetic, emulator:seed, e2e-seed (run with tsx)
+tests/e2e/           # Playwright suite
+tests/rules/         # Storage rules tests (Firebase emulators)
+docs/                # AI_ASSISTANT.md, PAYMENTS.md, ROADMAP.md
 firestore.rules
 storage.rules
 firebase.json
 .firebaserc          # default project id for Firebase CLI
-.github/workflows/ci.yml
+.github/workflows/   # ci.yml (lint, typecheck, test, build), e2e.yml (rules tests + Playwright)
 ```
 
 ## Getting started
@@ -99,7 +114,20 @@ NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=
 NEXT_PUBLIC_FIREBASE_APP_ID=
 ```
 
-Optional, server-only (AI research assistant; see [docs/AI_ASSISTANT.md](docs/AI_ASSISTANT.md)): `AI_GATEWAY_API_KEY`, `FIREBASE_ADMIN_CLIENT_EMAIL`, `FIREBASE_ADMIN_PRIVATE_KEY`, and optionally `AI_GATEWAY_MODEL` and `AI_MONTHLY_BUDGET_USD` (capped at 20). Without them, the assistant tab shows a disabled message and everything else works. Assistant requests use credits (1,000 free per account). To sell more, set `STRIPE_SECRET_KEY`, `NEXT_PUBLIC_STRIPE_KEY`, and `STRIPE_WEBHOOK_SECRET` (see [docs/PAYMENTS.md](docs/PAYMENTS.md)).
+Optional, for the AI research assistant and credits. Names without `NEXT_PUBLIC_` are server-only; set them on the host and never commit them:
+
+| Name | Purpose |
+| --- | --- |
+| `AI_GATEWAY_API_KEY` | Vercel AI Gateway key. Without it the assistant shows a "turned off" message |
+| `FIREBASE_ADMIN_CLIENT_EMAIL`, `FIREBASE_ADMIN_PRIVATE_KEY` | Service account for server-side Firestore (assistant data, usage counters, credit balances) |
+| `FIREBASE_ADMIN_PROJECT_ID` | Optional; defaults to `NEXT_PUBLIC_FIREBASE_PROJECT_ID` |
+| `AI_GATEWAY_MODEL` | Optional model override |
+| `AI_MONTHLY_BUDGET_USD` | Optional in-app monthly cap; defaults to 20, values above 20 are ignored |
+| `AI_ASSISTANT_DISABLED` | Optional; `1` turns the assistant off |
+| `STRIPE_SECRET_KEY`, `NEXT_PUBLIC_STRIPE_KEY`, `STRIPE_WEBHOOK_SECRET` | Credit-pack purchases. Without them the credits page shows "Payments are not configured" |
+| `NEXT_PUBLIC_STRIPE_PRODUCT_NAME`, `AI_FREE_CREDITS`, `AI_CREDITS_ASK`, `AI_CREDITS_RESEARCH`, `AI_CREDITS_STORY` | Optional overrides |
+
+Without any of these, the rest of OpenTree works normally. Full setup, the $20/month AI Gateway budget, and Stripe test-mode steps are in [docs/AI_ASSISTANT.md](docs/AI_ASSISTANT.md) and [docs/PAYMENTS.md](docs/PAYMENTS.md). For local AI testing with no keys or spend, use `AI_FAKE_MODEL=1` with the emulators.
 
 Put values in `.env.local` only. `config.ts` initializes Firebase when `apiKey` is present. CI may also define `NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID`; it is not read by application config today.
 
@@ -175,22 +203,29 @@ Export: gear icon → *Import / Export* → *Export to GEDCOM* writes GEDCOM 5.5
 | `npm run gedcom:inspect -- file.ged` | Dry-run a GEDCOM import locally and print a report |
 | `npm run gedcom:synthetic -- --people 3050 --out file.ged` | Generate a synthetic Ancestry-style GEDCOM |
 | `npm run emulator:seed [-- file.ged]` | Import a GEDCOM into the local Firebase emulators |
+| `npm run test:rules` | Storage rules tests on the Firebase emulators (needs Java) |
+| `npm run test:e2e:local` | Playwright suite against `next dev` and the emulators (needs Java) |
+| `npm run test:e2e` | Playwright suite against an already-running app |
 
 ## Testing and CI
 
-- Vitest covers auth routes/session helpers, the GEDCOM parser/dates/import plan/export (including a 3,050-person synthetic Ancestry-style tree and a full round trip), chart layouts (including the fan chart), search, the Tree Checker and research hints, the relationship calculator and path finder, evidence grading, life stories, migrations, person privacy, duplicate detection, invite email helpers, and more under `src/**/*.test.ts`.
-- CI: lint, typecheck, test, build on `dev`/`main` and PRs (Node 24), with Firebase `NEXT_PUBLIC_*` from Actions secrets.
+- Vitest covers auth routes/session helpers, the GEDCOM parser/dates/import plan/export (including a 3,050-person synthetic Ancestry-style tree and a full round trip), chart layouts (including the fan chart), search, the Tree Checker and research hints, the relationship calculator and path finder, evidence grading, life stories, person privacy, duplicate detection, person deletion, media upload error handling, the AI assistant (redaction, grounding, budget, rate limits, handler with a mock model), credits and Stripe payment verification, and more under `src/**/*.test.ts`. All fixtures are synthetic.
+- CI (`ci.yml`): lint, typecheck, test, build on `dev`/`main` and PRs (Node 24), with Firebase `NEXT_PUBLIC_*` from Actions secrets.
+- E2E (`e2e.yml`): Storage rules tests and Playwright on the emulators, plus a signed-in Playwright run against the Vercel preview.
 
 ## Deployment
 
-Deploy as Next.js (demo: [opentree-brown.vercel.app](https://opentree-brown.vercel.app/). Configure the same public Firebase env vars on the host and keep Firestore/Storage rules in sync with this repo.
+Deployed on Vercel at [opentreeai.vercel.app](https://opentreeai.vercel.app). Configure the public Firebase env vars on the host (plus the optional AI and Stripe variables above), and keep `firestore.rules`, `firestore.indexes.json`, and `storage.rules` deployed in sync with this repo. Every push to `dev` builds a Vercel preview; `main` is production.
 
 ## Contributing
 
-1. Branch from `dev`.
-2. Treat Firestore/Storage rules as the authority boundary; the session cookie is a UI gate only.
-3. Run lint, typecheck, and tests before opening a PR.
-4. Never commit secrets or `.env*.local`.
+1. Work on `dev`, the single working branch. `main` is production and is updated only by promoting `dev` after it has been tested on the preview; don't push to `main` directly.
+2. Keep each change focused, and use conventional commit prefixes (`feat:`, `fix:`, `docs:`, `chore:`, `refactor:`).
+3. Treat Firestore/Storage rules as the authority boundary; the session cookie is a UI gate only. Server-only code (`src/lib/server/`) must never be imported by client components.
+4. Run `npm run lint && npm run typecheck && npm test && npm run build` before pushing.
+5. Never commit secrets, `.env*.local`, real GEDCOM files, or living-person data.
+
+See [AGENTS.md](AGENTS.md) for full conventions and [spec.md](spec.md) for the product spec and roadmap.
 
 ## License
 
