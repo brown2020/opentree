@@ -243,6 +243,7 @@ const VIEW_TABS: { value: string; label: string; group: 'chart' | 'data' }[] = [
   { value: 'descendants', label: 'Descendants', group: 'chart' },
   { value: 'family', label: 'Family', group: 'chart' },
   { value: 'connected', label: 'Connected', group: 'chart' },
+  { value: 'map', label: 'Map', group: 'chart' },
   { value: 'people', label: 'People', group: 'data' },
   { value: 'indexes', label: 'Surnames & places', group: 'data' },
   { value: 'places', label: 'Places & time', group: 'data' },

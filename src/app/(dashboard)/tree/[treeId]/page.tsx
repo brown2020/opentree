@@ -31,6 +31,7 @@ import type { PeopleSearchCriteria } from '@/lib/tree/search';
 export type ViewMode =
   | 'pedigree'
   | 'fan'
+  | 'map'
   | 'descendants'
   | 'family'
   | 'connected'
@@ -362,14 +363,15 @@ export default function TreePage() {
     <div className={`flex h-full flex-col ${panelOpen ? 'lg:mr-[396px]' : ''}`}>
       {actionError && (
         <div role="alert" className={`flex items-center justify-between rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-400 ${
-          viewMode === 'fan' ? 'fixed inset-x-4 top-28 z-50 mx-auto max-w-lg' : 'mb-4'
+          viewMode === 'fan' || viewMode === 'map' ? 'fixed inset-x-4 top-28 z-50 mx-auto max-w-lg' : 'mb-4'
         }`}>
           <span>{actionError}</span>
           <button type="button" aria-label="Dismiss error" onClick={() => setActionError(null)} className="ml-4 text-xl">×</button>
         </div>
       )}
-      {viewMode === 'fan' && chartRoot ? (
+      {(viewMode === 'fan' || viewMode === 'map') && chartRoot ? (
         <FanWorkspace
+          view={viewMode}
           tree={tree}
           index={familyIndex}
           rootId={chartRoot}
@@ -380,7 +382,7 @@ export default function TreePage() {
           canViewFull={canViewFullPerson}
           getLifespanLabel={getLifespanLabel}
           onView={(view) => { setSelectedPersonId(null); setViewMode(view); }}
-          onCenter={(id) => { setViewMode('fan'); setRootPersonId(id); }}
+          onCenter={(id) => { if (viewMode !== 'map') setViewMode('fan'); setRootPersonId(id); }}
           onSetHome={(id) => { setViewMode('fan'); void handleChangeRoot(id); }}
           onSettings={() => setSettingsOpen(true)}
           onCalculate={() => setCalcOpen(true)}

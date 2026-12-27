@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { ViewMode } from '@/app/(dashboard)/tree/[treeId]/page';
@@ -15,7 +16,10 @@ import { FanChart, type FanCamera } from './FanChart';
 import { FanPersonDrawer } from './FanPersonDrawer';
 import styles from './fan.module.css';
 
+const FamilyMapView = dynamic(() => import('../map/FamilyMapView').then((m) => m.FamilyMapView), { ssr: false });
+
 interface FanWorkspaceProps {
+  view: 'fan' | 'map';
   tree: Tree;
   index: FamilyIndex;
   rootId: string;
@@ -39,11 +43,12 @@ const views = [
   ['fan', 'Tree'],
   ['connected', 'Connected'],
   ['people', 'People'],
-  ['places', 'Places'],
+  ['map', 'Map'],
   ['checker', 'Research'],
 ] as const;
 
 export function FanWorkspace({
+  view: current,
   tree,
   index,
   rootId,
@@ -92,7 +97,9 @@ export function FanWorkspace({
 
   return (
     <section className={styles.workspace} aria-label="Family tree" data-fan-workspace data-panel={researching}>
-      <FanChart
+      {current === 'map' ? (
+        <FamilyMapView treeId={tree.id} index={index} homeId={rootId} getLifespanLabel={getLifespanLabel} />
+      ) : <FanChart
         rootId={rootId}
         index={index}
         generations={generations}
@@ -122,7 +129,7 @@ export function FanWorkspace({
             </select>
           </label>
         }
-      />
+      />}
       <div className={styles.top}>
         <button
           type="button"
@@ -173,6 +180,9 @@ export function FanWorkspace({
         <button type="button" onClick={() => onView('indexes')}>
           Surnames &amp; places
         </button>
+        <button type="button" onClick={() => onView('places')}>
+          Places &amp; time
+        </button>
         <button type="button" onClick={onCalculate}>
           Relationship calculator
         </button>
@@ -195,7 +205,7 @@ export function FanWorkspace({
       </div>
       <nav role="tablist" aria-label="Tree views" className={`${styles.pill} ${styles.views}`}>
         {views.map(([view, label]) => (
-          <button type="button" key={view} role="tab" aria-selected={view === 'fan'} onClick={() => onView(view)}>
+          <button type="button" key={view} role="tab" aria-selected={view === current} onClick={() => onView(view)}>
             {label}
           </button>
         ))}
