@@ -1,7 +1,12 @@
 @import "tailwindcss";
 
 /* The class is set before first paint by the script in layout.tsx, from the saved theme or the system. */
-@custom-variant dark (&:where(.dark, .dark *));
+@custom-variant dark {
+  /* Paper is always light. */
+  @media not print {
+    &:where(.dark, .dark *) { @slot; }
+  }
+}
 
 :root {
   --background: #f8f7f2;
@@ -31,10 +36,22 @@
   --font-serif: var(--font-display), Georgia, 'Times New Roman', serif;
 }
 
+@media not print {
 html.dark {
   color-scheme: dark;
   --background: #1e211e;
   --foreground: #f0f0e7;
+}
+}
+
+@page {
+  margin: 18mm 16mm;
+}
+@page book {
+  @bottom-center { content: counter(page); font: 9pt Georgia, serif; color: #6d6a5e; }
+}
+.book {
+  page: book;
 }
 
 body {

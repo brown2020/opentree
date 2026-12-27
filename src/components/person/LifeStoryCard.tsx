@@ -2,18 +2,13 @@
 
 import { useState } from 'react';
 import { lifeStoryToText, type LifeStory } from '@/lib/person/lifeStory';
+import { splitCredit } from '@/lib/book/book';
 import type { SourceGroup } from '@/lib/person/lifeEvents';
 
 interface LifeStoryCardProps {
   story: LifeStory;
   sources: SourceGroup[];
   bio?: string | null;
-}
-
-/** "From Wikipedia, CC BY-SA 4.0: https://…" at the end of a biography becomes a link. */
-function splitCredit(bio: string) {
-  const match = /\n*From ([^\n]+?): (https:\/\/\S+)\s*$/.exec(bio);
-  return match ? { text: bio.slice(0, match.index).trim(), credit: { label: match[1], url: match[2] } } : { text: bio.trim(), credit: null };
 }
 
 /**

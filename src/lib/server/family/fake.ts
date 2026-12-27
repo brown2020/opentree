@@ -1,4 +1,7 @@
+import { deflateSync, crc32 } from 'node:zlib';
 import { MockLanguageModelV4 } from 'ai/test';
+import type { AiContext } from '@/lib/ai/context';
+import type { RawStorybook } from '@/lib/book/storybook';
 import type { Look, RawPeople } from '@/lib/intake/material';
 import type { UploadedFile } from './models';
 
@@ -62,3 +65,48 @@ export const fakeModels = () => ({
 export const fakeHear = async () => { await wait(); return { text: 'Test recording. My father Silas Harrow was born in 1861 in Dunmore.', language: 'English' }; };
 /** Nothing is restored: the same picture comes back, so the before and after can be tried. */
 export const fakeRestore = async (file: UploadedFile) => { await wait(); return file; };
+
+/** A test storybook that says it is one, with a true part taken from the tree and one made-up name. */
+export async function fakeStorybook(context: AiContext): Promise<RawStorybook> {
+  await wait();
+  const name = context.focus.name.split(' ')[0];
+  const fact = context.facts.find((f) => f.personLabels[0] === context.focus.label && (f.date || f.place));
+  const line = (text: string) => ({ text, picture: `Test scene for ${name}` });
+  return {
+    title: `${name} and the lost button`, look: 'A test look.',
+    pages: [`This is a test story. One morning ${name} could not find a button.`, `${name} looked under the bed and behind the stove.`, 'The cat Pepperpot watched and said nothing.', `${name} asked the wind. The wind did not know.`, 'Then something small went clink in the porridge.', `“There you are,” said ${name}.`].map(line),
+    true_parts: [...(fact ? [{ text: `${fact.label}: ${[fact.date, fact.place].filter(Boolean).join(', ')}`, facts: [fact.id] }] : []), { text: `${name} sailed to Atlantis in 1492`, facts: ['F999'] }],
+  };
+}
+
+/** A plain picture whose colours depend on the scene, so that pages differ. */
+export async function fakeDraw(scene: string): Promise<UploadedFile> {
+  await wait();
+  const [w, h] = [320, 240];
+  const hue = [...`${scene}${Math.random()}`].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 90, 7);
+  const rows = Buffer.alloc((w * 3 + 1) * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const sun = (x - 230) ** 2 + (y - 70) ** 2 < 900;
+    const hill = y > 165 + 18 * Math.sin(x / 45 + hue);
+    rows.set(sun ? [250, 214, 120] : hill ? [96 + hue, 140, 104] : [214 - hue / 3, 226, 232], y * (w * 3 + 1) + 1 + x * 3);
+  }
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const [size, sum] = [Buffer.alloc(4), Buffer.alloc(4)];
+    size.writeUInt32BE(data.length);
+    sum.writeUInt32BE(crc32(body));
+    return Buffer.concat([size, body, sum]);
+  };
+  const head = Buffer.from([0, 0, w >> 8, w & 255, 0, 0, h >> 8, h & 255, 8, 2, 0, 0, 0]);
+  return { mediaType: 'image/png', bytes: new Uint8Array(Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))])) };
+}
+
+/** Two seconds of quiet. */
+export async function fakeSpeak(): Promise<UploadedFile> {
+  await wait();
+  const samples = 16_000;
+  const wav = Buffer.alloc(44 + samples * 2);
+  wav.write('RIFF', 0); wav.writeUInt32LE(36 + samples * 2, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(16_000, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(samples * 2, 40);
+  return { mediaType: 'audio/wav', bytes: new Uint8Array(wav) };
+}

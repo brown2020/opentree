@@ -63,7 +63,7 @@ export async function logTreeActivity(
   }
 }
 
-const JOURNAL_TYPES = new Set(['research', 'ai-research', 'ai-research-run']);
+const JOURNAL_TYPES = new Set(['research', 'ai-research', 'ai-research-run', 'family-papers', 'storybook']);
 
 /**
  * Get recent activity for a tree.

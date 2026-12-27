@@ -83,6 +83,9 @@ OpenTree is a fully client-rendered Next.js app. Users authenticate via Firebase
 | Evidence grading | ✅ | Per-fact strong / moderate / weak / unsourced from source type, independence, and QUAY; family trees never count as evidence |
 | AI research assistant | ✅ | Person page tab for owners and editors: questions answered from tree data with fact citations, next research steps plus free record-search links, and life-story polish. Living people are redacted server-side; flags invented years and names; $20/month cap and per-user rate limits; disabled without `AI_GATEWAY_API_KEY` (see `docs/AI_ASSISTANT.md`) |
 | AI credits | ✅ | 1,000 free credits; assistant requests cost 10/15/20; credit packs via Stripe (BotMuseum's tiers and flow: PaymentIntent + Elements, server confirmation, plus a `payment_intent.succeeded` webhook), granted idempotently; balances written only by the server (see `docs/PAYMENTS.md`) |
+| Family book and narration | ✅ | Chapters by generation and everyone from A to Z, with sources; read aloud by the device or an AI voice; print or PDF; living people left out unless an editor includes them (see `docs/FAMILY_EXPERIENCE.md`) |
+| Interviews and questions | ✅ | Questions for one relative worked out from gaps in the tree; copy, print, or record and transcribe; answers are reviewed before saving; nothing is sent |
+| Children's storybooks | ✅ | Illustrated AI stories around a deceased ancestor's facts, always labeled, with a checked "What is true?" page |
 | Life story | ✅ | Narrative generated only from tree facts, footnoted to the person's sources; lists gaps instead of guessing |
 | Person detail tabs | ✅ | Overview (portrait, biography and life story, a journey of facts with a map that follows along and world events for context, family panel with how each link is known, notes, sources, media links), Photos, Documents, Timeline |
 | Photo gallery | ✅ | Upload, lightbox, set profile photo, delete |
@@ -391,6 +394,21 @@ Ordered by product impact and dependency. Each item is sized for one focused com
 
 ---
 
+### Milestone 15: For the whole family ✅ DONE
+
+**User value:** Relatives who will never edit a tree can read it, hear it, add their memories, and tell it to the children.
+
+**Acceptance criteria:**
+- A book anyone with access can read, listen to, and print, in which every statement the app writes has its source
+- Questions for one relative that fill gaps in the tree; answers can be recorded and are reviewed before saving; nothing is ever sent
+- Storybooks are always labeled as made up and say which parts are true
+- Easy to use on a phone, with large type and controls
+- No living person's details reach a model, a viewer, or the printed book by default
+
+**Implementation note (Dec 2026):** `src/lib/book/`, `src/components/book/`. See `docs/FAMILY_EXPERIENCE.md`. Storybooks are stored as tree activity records and person files, which the deployed rules already allow.
+
+---
+
 ## Out of scope
 
 These are intentionally **not** on the roadmap (see `competitor-analysis.md` for rationale):
@@ -412,6 +430,7 @@ These are intentionally **not** on the roadmap (see `competitor-analysis.md` for
 | [docs/AI_ASSISTANT.md](./docs/AI_ASSISTANT.md) | AI assistant setup, env vars, spend cap, privacy, and testing |
 | [docs/AI_RESEARCHER.md](./docs/AI_RESEARCHER.md) | AI researcher: how it decides, costs, safety, and setup |
 | [docs/FAMILY_MATERIAL.md](./docs/FAMILY_MATERIAL.md) | Adding photos, papers, and memories; photo restoration; costs and privacy |
+| [docs/FAMILY_EXPERIENCE.md](./docs/FAMILY_EXPERIENCE.md) | Family book, narration, interviews, and storybooks |
 | [docs/RESEARCH.md](./docs/RESEARCH.md) | Free search engine, sources, FamilySearch setup, and data credits |
 | [docs/ROADMAP.md](./docs/ROADMAP.md) | Gap analysis vs Ancestry and MyHeritage, and the ordered roadmap |
 | [competitor-analysis.md](./competitor-analysis.md) | Archived Ancestry.com market research |

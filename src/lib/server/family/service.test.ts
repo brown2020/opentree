@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { CreditStore } from '@/lib/credits/payments';
 import { memoryUsage } from '@/lib/researcher/testkit';
 import type { ResearcherConfig } from '@/lib/researcher/config';
+import { childOf, person } from '@/lib/research/testkit';
 import { paidCall, type PaidDeps } from './paid';
 import { familyRequestSchema, handleFamilyRequest, type FamilyDeps } from './service';
 
@@ -68,5 +69,30 @@ describe('family material requests', () => {
     const html = new TextEncoder().encode('<html><script>alert(1)</script></html>');
     expect(await send('owner', { action: 'read', treeId: 't' }, html)).toMatchObject({ result: { ok: false, status: 415 }, left: 100 });
     expect(await send('owner', { action: 'restore', treeId: 't', colorize: false }, new TextEncoder().encode('%PDF-1.7'))).toMatchObject({ result: { ok: false, status: 415 }, left: 100 });
+  });
+});
+
+describe('things made from the tree', () => {
+  const db = { collection: () => ({ doc: () => ({ get: async () => ({ exists: true, get: () => 'owner', ref: { collection: () => ({ doc: (uid: string) => ({ get: async () => ({ exists: uid === 'viewer', get: () => uid }) }) }) } }) }) }) } as unknown as FamilyDeps['db'];
+  const silas = person('silas', 'Silas', 'Harrow', { birthDateText: '1861', birthPlace: 'Dunmore', deathDateText: '1930' });
+  const ann = person('ann', 'Ann', 'Harrow', { isLiving: true });
+  const matched = person('r-fs-1', 'Amos', 'Harrow', { deathDateText: '1890' });
+  const load = async (_tree: string, focusId: string) => (focusId === 'gone' ? null : { focusId, persons: [silas, ann, matched], genealogy: new Map(), relationships: [childOf('silas', 'ann')], sources: [] });
+  const send = async (uid: string, body: object) => { const { c, deps } = setup(); return { result: await handleFamilyRequest(uid, familyRequestSchema.parse({ treeId: 't', ...body }), null, { ...deps, db, load }), left: c.left() }; };
+  const each = [{ action: 'story' }, { action: 'picture', scene: 'A mill', look: 'Soft' }, { action: 'narrate', text: 'Silas kept bees.' }];
+
+  it('are made for editors, about people who have died', async () => {
+    for (const body of each) {
+      expect((await send('owner', { ...body, personId: 'silas' })).result.ok, body.action).toBe(true);
+      expect(await send('viewer', { ...body, personId: 'silas' })).toMatchObject({ result: { status: 403 }, left: 100 });
+    }
+  });
+
+  it('are never made about living people, people from FamilySearch, or people who are gone', async () => {
+    for (const body of each) {
+      expect(await send('owner', { ...body, personId: 'ann' })).toMatchObject({ result: { status: 422 }, left: 100 });
+      expect(await send('owner', { ...body, personId: 'r-fs-1' })).toMatchObject({ result: { status: 422 }, left: 100 });
+      expect(await send('owner', { ...body, personId: 'gone' })).toMatchObject({ result: { status: 404 }, left: 100 });
+    }
   });
 });

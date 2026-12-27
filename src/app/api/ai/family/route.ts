@@ -12,7 +12,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 
-/** Read what a family brings, write down a recording, or restore a photograph. Nothing is stored here. */
+/** Read what a family brings, restore a photograph, or make something from the tree. Nothing is stored here. */
 export async function POST(request: NextRequest) {
   const user = await requireResearcher(request);
   if (!user) return json({ status: 401, body: { code: 'unauthorized', message: 'Sign in with a verified email address first.' } });
@@ -33,8 +33,8 @@ export async function POST(request: NextRequest) {
     });
     if (!result.ok) return json({ status: result.status, body: result.body });
     const { value, charged, balance } = result;
-    if ('image' in value) {
-      const { bytes, mediaType } = value.image;
+    if ('file' in value) {
+      const { bytes, mediaType } = value.file;
       // Streamed, because a finished picture can be larger than an ordinary response may be.
       const stream = new ReadableStream<Uint8Array>({ start(c) { for (let i = 0; i < bytes.length; i += 65_536) c.enqueue(bytes.slice(i, i + 65_536)); c.close(); } });
       return new Response(stream, { headers: { 'Content-Type': mediaType, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Credits-Charged': String(charged), 'X-Credits-Balance': String(balance) } });

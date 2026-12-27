@@ -7,6 +7,9 @@ import type { AssistantSuccess, CitedItem } from '@/lib/ai/assistant';
 import type { AskOutput, AssistantMode, ResearchOutput, StoryOutput } from '@/lib/ai/prompts';
 import { recordSearchLinks } from '@/lib/ai/searchLinks';
 import { isTreatedAsLiving } from '@/lib/utils/personPrivacy';
+import { storyAsBiography } from '@/lib/book/biography';
+import { getPerson, updatePerson } from '@/lib/firebase/firestore';
+import { useTreeStore } from '@/lib/stores/treeStore';
 import { useAiAssistant } from '@/lib/hooks/useAiAssistant';
 
 const CONSENT_KEY = 'opentree:ai-consent:v1';
@@ -197,7 +200,7 @@ export function AiAssistantPanel({ treeId, person, draftStory }: AiAssistantPane
             </div>
           )}
 
-          {results[mode] && <Result result={results[mode]!} treeId={treeId} />}
+          {results[mode] && <Result result={results[mode]!} treeId={treeId} person={person} />}
         </Card>
       )}
 
@@ -293,7 +296,7 @@ function Cited({ text, cited, onPick }: { text: string; cited: Record<string, Ci
   );
 }
 
-function Result({ result, treeId }: { result: AssistantSuccess; treeId: string }) {
+function Result({ result, treeId, person }: { result: AssistantSuccess; treeId: string; person: Person }) {
   const [picked, setPicked] = useState<string | null>(null);
   const cited = result.cited;
   const pick = (id: string) => setPicked((p) => (p === id ? null : id));
@@ -345,6 +348,7 @@ function Result({ result, treeId }: { result: AssistantSuccess; treeId: string }
         </div>
         <Uncertainties items={r.uncertainties} />
         <CopyButton text={r.paragraphs.map((p) => p.text).join('\n\n')} />
+        <KeepAsBiography treeId={treeId} person={person} paragraphs={r.paragraphs.map((p) => p.text)} />
       </>
     );
   }
@@ -399,6 +403,34 @@ function Uncertainties({ items }: { items: string[] }) {
       <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm text-gray-600 dark:text-gray-300">
         {items.map((u, i) => <li key={i}>{u}</li>)}
       </ul>
+    </div>
+  );
+}
+
+/** The story becomes the person's biography, but never in place of one that is already there. */
+function KeepAsBiography({ treeId, person, paragraphs }: { treeId: string; person: Person; paragraphs: string[] }) {
+  const [state, setState] = useState<'idle' | 'saving' | 'kept' | 'taken' | 'failed'>('idle');
+  const { bio, shortened } = storyAsBiography(paragraphs);
+  if (!bio || (person.bio && state !== 'kept')) return null;
+  const keep = async () => {
+    setState('saving');
+    try {
+      if ((await getPerson(treeId, person.id))?.bio) { setState('taken'); return; }
+      await updatePerson(treeId, person.id, { bio });
+      useTreeStore.getState().updatePerson(person.id, { bio });
+      setState('kept');
+    } catch {
+      setState('failed');
+    }
+  };
+  return (
+    <div className="mt-3 text-sm text-gray-600 dark:text-gray-300" aria-live="polite">
+      {state === 'kept' ? <p>Kept as {person.firstName}’s biography. You can change it under Edit.</p> : (
+        <button type="button" disabled={state === 'saving'} onClick={() => void keep()} className="min-h-11 font-medium text-emerald-700 hover:underline disabled:opacity-60 dark:text-emerald-400">{state === 'saving' ? 'Keeping…' : `Keep as ${person.firstName}’s biography`}</button>
+      )}
+      {state !== 'kept' && shortened && <p className="text-xs">Only the first part fits.</p>}
+      {state === 'taken' && <p role="alert">Someone has written a biography in the meantime. Reload the page to see it.</p>}
+      {state === 'failed' && <p role="alert" className="text-red-700 dark:text-red-300">It could not be kept. Please try again.</p>}
     </div>
   );
 }
