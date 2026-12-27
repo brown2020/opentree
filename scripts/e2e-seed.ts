@@ -6,8 +6,10 @@
  */
 import './emulator-env';
 import { signInWithEmailAndPassword } from 'firebase/auth';
-import { auth } from '../src/lib/firebase/config';
+import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
+import { auth, db } from '../src/lib/firebase/config';
 import { createTree, updateTree } from '../src/lib/firebase/firestore';
+import { uploadPhoto } from '../src/lib/firebase/storage';
 import { parseGedcomForImport } from '../src/lib/utils/gedcomImport';
 import { commitGedcomImport } from '../src/lib/tree/commitGedcomImport';
 import { suggestHomePerson } from '../src/lib/gedcom/importPlan';
@@ -44,6 +46,9 @@ const GEDCOM = [
   '0 TRLR',
 ].join('\n');
 
+const SEED_PNG_BASE64 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
 async function main() {
   const project = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ?? '';
   if (!project.startsWith('demo-')) throw new Error(`Refusing to seed non-demo project "${project}".`);
@@ -63,7 +68,27 @@ async function main() {
   });
   const homeKey = suggestHomePerson(plan) ?? plan.persons[0].key;
   await updateTree(treeId, { rootPersonId: personIds.get(homeKey)! });
+  await seedBobPhoto(user.uid, treeId, personIds.get(plan.persons.find((p) => p.firstName === 'Bob')!.key)!);
   process.exit(0);
+}
+
+/**
+ * One photo for the photo-viewer test. The file goes to the Storage emulator,
+ * but Firestore rules only accept production Storage URLs, so the record uses
+ * the production URL shape for the same object (the image itself won't load).
+ */
+async function seedBobPhoto(ownerId: string, treeId: string, personId: string): Promise<void> {
+  const png = new File([Buffer.from(SEED_PNG_BASE64, 'base64')], 'seed.png', { type: 'image/png' });
+  const { storagePath } = await uploadPhoto(ownerId, treeId, personId, png, 'e2e-seed-photo');
+  await addDoc(collection(db, 'trees', treeId, 'persons', personId, 'photos'), {
+    url: `https://firebasestorage.googleapis.com/v0/b/${process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET}/o/${encodeURIComponent(storagePath)}?alt=media`,
+    thumbnailUrl: null,
+    caption: 'E2E viewer photo',
+    date: null,
+    isProfilePhoto: false,
+    storagePath,
+    createdAt: serverTimestamp(),
+  });
 }
 
 main().catch((err) => {

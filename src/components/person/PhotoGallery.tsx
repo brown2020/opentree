@@ -2,16 +2,14 @@
 
 import { useState } from 'react';
 import Image from 'next/image';
-import { format } from 'date-fns';
-import { Button } from '@/components/ui/Button';
 import { FileUpload } from '@/components/ui/FileUpload';
 import { ConfirmModal } from '@/components/ui/Modal';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { ErrorAlert } from '@/components/ui/ErrorAlert';
+import { PhotoLightbox } from '@/components/person/PhotoLightbox';
 import { usePhotos } from '@/lib/hooks/usePhotos';
 import { summarizeUploadFailures, uploadErrorMessage } from '@/lib/utils/mediaUpload';
 import { isRenderableImageUrl } from '@/lib/utils/imageUrl';
-import { timestampToDate } from '@/lib/firebase/firestore';
 import type { Photo } from '@/lib/types';
 
 interface PhotoGalleryProps {
@@ -31,6 +29,7 @@ export function PhotoGallery({ treeId, personId, treeOwnerId }: PhotoGalleryProp
   const [selectedPhoto, setSelectedPhoto] = useState<Photo | null>(null);
   const [deletePhoto, setDeletePhoto] = useState<Photo | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [viewerError, setViewerError] = useState<string | null>(null);
 
   const handleUpload = async (files: File[]) => {
     setUploading(true);
@@ -48,22 +47,38 @@ export function PhotoGallery({ treeId, personId, treeOwnerId }: PhotoGalleryProp
     }
   };
 
+  const closeViewer = () => {
+    setSelectedPhoto(null);
+    setViewerError(null);
+  };
+
   const handleDelete = async () => {
     if (!deletePhoto) return;
     setIsDeleting(true);
-    await remove(deletePhoto);
+    const deleted = await remove(deletePhoto);
     setIsDeleting(false);
     setDeletePhoto(null);
-    if (selectedPhoto?.id === deletePhoto.id) {
-      setSelectedPhoto(null);
+    if (!deleted) {
+      setViewerError("Couldn't delete this photo. Please try again.");
+      return;
     }
+    if (selectedPhoto?.id === deletePhoto.id) closeViewer();
   };
 
   const handleSetAsProfile = async (photo: Photo) => {
-    await setAsProfile(photo.id);
+    setViewerError(null);
+    if (await setAsProfile(photo.id)) {
+      setSelectedPhoto((current) =>
+        current?.id === photo.id ? { ...current, isProfilePhoto: true } : current
+      );
+    } else {
+      setViewerError("Couldn't set this photo as the profile photo. Please try again.");
+    }
   };
 
-  if (loading) {
+  // Only the first load replaces the gallery; refetches after an upload or edit
+  // keep the grid and an open viewer mounted.
+  if (loading && photos.length === 0) {
     return (
       <div className="flex items-center justify-center py-12">
         <LoadingSpinner />
@@ -141,86 +156,15 @@ export function PhotoGallery({ treeId, personId, treeOwnerId }: PhotoGalleryProp
         </div>
       )}
 
-      {/* Photo lightbox */}
       {selectedPhoto && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4">
-          <button
-            type="button"
-            className="absolute inset-0 cursor-default bg-transparent"
-            aria-label="Close photo"
-            onClick={() => setSelectedPhoto(null)}
-          />
-          <button
-            type="button"
-            aria-label="Close photo"
-            className="absolute right-4 top-4 z-10 text-white hover:text-gray-300"
-            onClick={() => setSelectedPhoto(null)}
-          >
-            <svg
-              className="h-8 w-8"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M6 18L18 6M6 6l12 12"
-              />
-            </svg>
-          </button>
-
-          <div
-            className="max-h-[80vh] max-w-4xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {isRenderableImageUrl(selectedPhoto.url) ? (
-              // Native img: the lightbox is a transient overlay, not an LCP image.
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={selectedPhoto.url}
-                alt={selectedPhoto.caption || 'Photo'}
-                className="max-h-[70vh] rounded-lg object-contain"
-              />
-            ) : null}
-            <div className="mt-4 flex items-center justify-between">
-              <div className="text-white">
-                {selectedPhoto.caption && (
-                  <p className="font-medium">{selectedPhoto.caption}</p>
-                )}
-                {selectedPhoto.date && (() => {
-                  const dateValue = timestampToDate(selectedPhoto.date);
-                  return dateValue ? (
-                    <p className="text-sm text-gray-300">
-                      {format(dateValue, 'MMMM d, yyyy')}
-                    </p>
-                  ) : null;
-                })()}
-              </div>
-              <div className="flex gap-2">
-                {!selectedPhoto.isProfilePhoto && (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => handleSetAsProfile(selectedPhoto)}
-                  >
-                    Set as Profile
-                  </Button>
-                )}
-                <Button
-                  size="sm"
-                  variant="danger"
-                  onClick={() => {
-                    setDeletePhoto(selectedPhoto);
-                  }}
-                >
-                  Delete
-                </Button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <PhotoLightbox
+          photo={selectedPhoto}
+          error={viewerError}
+          onClose={closeViewer}
+          onSetAsProfile={handleSetAsProfile}
+          onDelete={setDeletePhoto}
+          suspended={!!deletePhoto}
+        />
       )}
 
       <ConfirmModal

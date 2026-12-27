@@ -157,10 +157,20 @@ export function usePhotos(
         await deleteFile(photo.storagePath);
       }
 
-      // Delete document
-      await deleteDoc(
-        doc(db, 'trees', treeId, 'persons', personId, 'photos', photo.id)
-      );
+      const photoRef = doc(db, 'trees', treeId, 'persons', personId, 'photos', photo.id);
+      if (photo.isProfilePhoto) {
+        // Don't leave the person's avatar pointing at a deleted file.
+        const batch = writeBatch(db);
+        batch.delete(photoRef);
+        batch.set(
+          doc(db, 'trees', treeId, 'persons', personId, 'restricted', RESTRICTED_PROFILE_ID),
+          { profilePhotoUrl: null, updatedAt: serverTimestamp() },
+          { merge: true }
+        );
+        await batch.commit();
+      } else {
+        await deleteDoc(photoRef);
+      }
 
       await fetchPhotos();
       if (user) {
