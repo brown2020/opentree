@@ -67,3 +67,15 @@ Web search is AI Gateway's Parallel search in its fast mode, which Vercel lists 
 ## Testing
 
 `npm test` covers the checks, the run loop, page safety, and prompt privacy with invented families. With `AI_FAKE_MODEL=1` (ignored in production) the panel runs a scripted model over made-up sources and says so; `tests/e2e/researcher-local.spec.ts` uses it for a full run on the emulators.
+
+### Live trial, December 2026
+
+Three runs at 500 credits each, on the emulators, about two people who were not famous. Everything except the models and the web search was the real code: loop, prompts, page reading, checks, credits, and saving. **The configured models were not used**, because no gateway key was available. Claude Sonnet 5.6 and Claude Opus 5.6 agents stood in for the researcher and the reviewer, and another search tool stood in for the gateway's. Costs are estimates (four characters per token, list prices), not bills.
+
+| Run | Given | Added | Checked afterwards | Time, estimated cost |
+|---|---|---|---|---|
+| 1 | Ezra Eastman, 1798–1884, New Hampshire | 14, of whom 4 were duplicates | Led to fixes in how sources are counted and relatives are recognized | 24 min, $2.50 |
+| 2 (after the fixes) | The same | 88, up to 5 generations back, no duplicates found | 25 picked at random: every family link agrees with the cited books; one birth date (Simeon Abbott, 18 or 8 September 1724) follows the weaker source | 22 min, $2.48 |
+| 3 | Aagje Kloosterman, 1822, Zeeland | 25, of whom 1 was a duplicate | Every link agrees with the archive's own record data; the duplicate came from reading "before 1780" as 1780, since fixed | 23 min, $2.48 |
+
+New England and Zeeland are unusually well covered by free sources, so expect less elsewhere. Run 2 repeats the person whose first run guided the fixes. Reading scans and the Vercel queue have not been tried live.

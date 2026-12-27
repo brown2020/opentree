@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import type { Gender, Person } from '@/lib/types';
 import type { PersonCitation, PersonFact } from '@/lib/types/genealogy';
-import { formatGedcomDateValue, gedcomDateStringYear, parseGedcomDate } from '@/lib/gedcom/date';
-import { lifeSpan, mayBeLiving, personName, yearOf, type PersonDraft } from '@/lib/research/drafts';
+import { formatGedcomDateValue, gedcomDateStringYear, gedcomYearRange, parseGedcomDate } from '@/lib/gedcom/date';
+import { comparableYear, lifeSpan, mayBeLiving, personName, yearOf, type PersonDraft } from '@/lib/research/drafts';
 import { parentRelId, spouseRelId, type RelationshipDraft, type StepWrite } from '@/lib/research/engine';
 import { fingerprint, type JournalEntry } from '@/lib/research/journal';
 import { decideMatch, sameParent, scoreMatch, type CandidatePerson } from '@/lib/research/match';
@@ -190,15 +190,16 @@ export function assessProposal(input: Proposal, ctx: AssessContext): Assessment 
     ...(facts.some((f) => f.tag === 'DEAT') ? { deathDate: death?.date, deathPlace: death?.place } : death?.date ? { deathDate: beforeOrAbout(death.date) } : {}),
     altNames: (input.person!.other_names ?? []).filter((n) => nameAppears(texts, n)).slice(0, 8),
   };
-  const birthYear = gedcomDateStringYear(person.birthDate);
-  const deathYear = gedcomDateStringYear(person.deathDate);
-  const subjectBirth = yearOf(subject.birthDate, subject.birthDateText);
-  const subjectDeath = yearOf(subject.deathDate, subject.deathDateText);
+  const birthYear = comparableYear(null, person.birthDate);
+  const deathYear = comparableYear(null, person.deathDate);
+  const subjectBirth = comparableYear(subject.birthDate, subject.birthDateText);
+  const subjectDeath = comparableYear(subject.deathDate, subject.deathDateText);
+  const bornBy = gedcomYearRange(person.birthDate).to;
 
   const bornBefore = PARENT.has(relation) ? (subjectBirth === null ? null : subjectBirth - 12)
     : relation === 'spouse' ? (subjectBirth === null ? null : subjectBirth + 40)
     : subjectDeath !== null ? subjectDeath + 1 : subjectBirth === null ? null : subjectBirth + (subject.gender === 'female' ? 55 : 80);
-  if (mayBeLiving({ hasDeath: Boolean(death), birth: birthYear === null ? undefined : { year: birthYear } }, bornBefore, now)) {
+  if (mayBeLiving({ hasDeath: Boolean(death), birth: bornBy === null ? undefined : { year: bornBy } }, bornBefore, now)) {
     return { ok: false, message: `${given} could still be living. Living people are never added from research; a record of the death or a birth more than 110 years ago is needed first.` };
   }
 
@@ -252,7 +253,7 @@ export function assessProposal(input: Proposal, ctx: AssessContext): Assessment 
     if (removed.has(placement.newId)) return { ok: false, message: 'The user removed this person from the tree before, so it is not added again.' };
     if (index.byId.has(placement.newId)) placement.existingId = placement.newId;
   }
-  const id = `f-${hash(`${key}|${birthYear ?? ''}`)}`;
+  const id = `f-${hash(`${key}|${gedcomDateStringYear(person.birthDate) ?? ''}`)}`;
   if (dismissed.has(id)) return { ok: false, message: 'The user has already turned this down.' };
 
   const otherParentId = relation === 'child' && input.other_parent ? refs.get(input.other_parent.trim().toUpperCase()) : undefined;
@@ -329,9 +330,12 @@ function isAncestorOf(index: FamilyIndex, ancestorId: string, personId: string):
 export function factConflicts(person: Person, facts: Pick<ClaimedFact, 'tag' | 'date'>[]): string[] {
   const out: string[] = [];
   for (const [tag, label, date, text] of [['BIRT', 'birth', person.birthDate, person.birthDateText], ['DEAT', 'death', person.deathDate, person.deathDateText]] as const) {
-    const own = yearOf(date, text);
-    const found = gedcomDateStringYear(facts.find((f) => f.tag === tag)?.date);
-    if (own !== null && found !== null && Math.abs(own - found) > 2) out.push(`The tree has the ${label} of ${personName(person)} in ${own}; this source says ${found}.`);
+    const year = yearOf(date, text);
+    const own = text ? gedcomYearRange(text) : { from: year, to: year };
+    const given = facts.find((f) => f.tag === tag)?.date;
+    const found = gedcomYearRange(given);
+    const apart = (own.to !== null && found.from !== null && found.from - own.to > 2) || (own.from !== null && found.to !== null && own.from - found.to > 2);
+    if (apart) out.push(`The tree has the ${label} of ${personName(person)} in ${text && comparableYear(date, text) === null ? text : year}; this source says ${comparableYear(null, given) ?? given}.`);
   }
   return out;
 }

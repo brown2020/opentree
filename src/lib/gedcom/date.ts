@@ -379,6 +379,16 @@ export function gedcomDateStringYear(value: string | null | undefined): number |
   return dateYear(parseGedcomDate(value));
 }
 
+/** The years a date allows. "BEF 1780" says when at the latest, not that it was 1780. */
+export function gedcomYearRange(value: string | null | undefined): { from: number | null; to: number | null } {
+  const date = parseGedcomDate(value);
+  const year = dateYear(date);
+  if (date?.qualifier === 'before' || date?.qualifier === 'to') return { from: null, to: year };
+  if (date?.qualifier === 'after' || date?.qualifier === 'from') return { from: year, to: null };
+  if (date?.qualifier === 'between' || date?.qualifier === 'from-to') return { from: date.start?.year ?? year, to: date.end?.year ?? year };
+  return { from: year, to: year };
+}
+
 /** Sort key of a stored GEDCOM date string. */
 export function gedcomDateStringSortKey(value: string | null | undefined): number | null {
   return dateSortKey(parseGedcomDate(value));

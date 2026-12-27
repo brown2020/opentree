@@ -69,7 +69,7 @@ export function planFill(personId: string, current: ProfileValues, genealogy: Pe
   const agrees = (f: PersonFact) => {
     if (f.tag !== 'BIRT' && f.tag !== 'DEAT') return true;
     const own = dateKey(...(f.tag === 'BIRT' ? [now.birthDate, now.birthDateText] as const : [now.deathDate, now.deathDateText] as const));
-    return !genealogy.facts.some((g) => g.tag === f.tag) && (f.date ?? '') === own;
+    return !genealogy.facts.some((g) => g.tag === f.tag && (g.date || !f.date)) && (f.date ?? '') === own;
   };
   const facts = (draft.facts ?? []).filter((f) =>
     agrees(f) && !genealogy.facts.some((g) => g.id === f.id || (g.tag === f.tag && f.value && fold(g.value ?? '') === fold(f.value))));

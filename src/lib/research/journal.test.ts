@@ -50,6 +50,13 @@ describe('filling in existing people', () => {
     expect(profile).not.toHaveProperty('birthPlace');
     expect(genealogy?.facts.map((f) => f.tag)).toEqual(['OCCU']);
   });
+  it('adds a dated birth beside one that only names the place, so the date keeps its source', () => {
+    const placeOnly = { ...EMPTY_GENEALOGY, facts: [{ id: 'f0', tag: 'BIRT', place: 'Elmcroft', citations: [cite] }] };
+    const { profile, genealogy, filled } = planFill('p', { ...blank, birthPlace: 'Elmcroft' }, placeOnly, draft);
+    expect(profile.birthDateText).toBe('3 MAY 1801');
+    expect(genealogy?.facts.map((f) => f.id)).toEqual(['f0', 'f1', 'f2']);
+    expect(planUnfill({ ...blank, birthPlace: 'Elmcroft', ...profile }, genealogy, filled).genealogy?.facts.map((f) => f.id)).toEqual(['f0']);
+  });
   it('keeps what the user changed afterwards when undoing', () => {
     const { profile, genealogy, filled } = planFill('p', blank, EMPTY_GENEALOGY, draft);
     const back = planUnfill({ ...blank, ...profile, birthPlace: 'Corrected by me' }, genealogy, filled);

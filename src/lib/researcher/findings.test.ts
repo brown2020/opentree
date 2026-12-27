@@ -98,6 +98,22 @@ describe('checking a proposal', () => {
     expect(ok(assess(asChild, { people: [joel, wife, elder], rels: [married, childOf('wife', 'elder')] })).placement.existingId).toBeUndefined();
   });
 
+  it('reads "before" and "after" as limits, not as the year itself', () => {
+    const wife = person('wife', 'Comfort', 'Quillon', { gender: 'female', birthDateText: 'BEF 1840', deathDateText: 'AFT 1845' });
+    const joel = person('joel', 'Joel', 'Fennimore', { gender: 'male', birthDateText: '1805', deathDateText: '1889' });
+    const asSpouse = { about: 'T1', relation: 'spouse' as const, person: { given: 'Joel', surname: 'Fennimore', sex: 'male' as const }, facts: [{ tag: 'BIRT' as const, date: 'BEF 1830', evidence: [0] }] };
+    const text = 'Joel Fennimore, born before 1830, married Comfort Quillon';
+    const asked = (people: ReturnType<typeof person>[], rels: Relationship[]) => ok(assess({ ...asSpouse, evidence: [{ source: 'S1', quote: text }] }, { people, rels, sources: [readSource('S1', 'https://history.example.org/a', text)] }));
+    const found = asked([wife, joel, asa], [childOf('wife', 'asa'), childOf('joel', 'asa')]);
+    expect(found.placement.existingId).toBe('joel');
+    expect(found.finding.conflicts).toEqual([]);
+    const late = person('joel', 'Joel', 'Fennimore', { gender: 'male', birthDateText: '1838', deathDateText: '1889' });
+    expect(asked([wife, late], [{ id: 'm', type: 'spouse', person1Id: 'wife', person2Id: 'joel' } as Relationship]).finding.conflicts[0]).toMatch(/1838.*BEF 1830/);
+    // Her child was born after 1845, the last time she is known to have lived; that is possible.
+    const child = { about: 'T1', relation: 'child' as const, person: { given: 'Asa', surname: 'Fennimore', sex: 'male' as const }, facts: [{ tag: 'BIRT' as const, date: '1850', evidence: [0] }], evidence: [{ source: 'S1', quote: 'Asa Fennimore, son of Comfort Quillon, born 1850' }] };
+    expect(assess(child, { people: [wife], sources: [readSource('S1', 'https://history.example.org/a', 'Asa Fennimore, son of Comfort Quillon, born 1850, died 1910')] })).toMatchObject({ ok: true });
+  });
+
   it('counts each book in a library as its own witness, and two scans of one book as one', () => {
     const quote = 'Asa Fennimore, born at Elmcroft in 1850, was the son of Joel Fennimore, born 1820';
     const book = (id: string, title: string) => ({ ...readSource(id, `https://archive.org/stream/${id}`, TEXT, 'excerpt'), title });

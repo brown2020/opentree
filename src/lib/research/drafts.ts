@@ -1,6 +1,6 @@
 import type { Gender, Person } from '@/lib/types';
 import type { PersonCitation, PersonFact, PreservedTag } from '@/lib/types/genealogy';
-import { gedcomDateStringYear } from '@/lib/gedcom/date';
+import { gedcomDateStringYear, gedcomYearRange } from '@/lib/gedcom/date';
 import { isTreatedAsLiving } from '@/lib/utils/personPrivacy';
 import type { FamilyIndex } from '@/lib/tree/familyIndex';
 import type { ArchiveRecord, ExternalEvent, ExternalId, ExternalPerson, ExternalPlace, RecordPerson, ResearchSourceId } from './types';
@@ -175,6 +175,12 @@ export function recordDraft(record: ArchiveRecord, person: RecordPerson): Person
 export const yearOf = (date: { toDate(): Date } | null | undefined, text?: string | null): number | null =>
   gedcomDateStringYear(text) ?? date?.toDate().getFullYear() ?? null;
 
+/** Like `yearOf`, but nothing for a date that only sets a limit ("BEF 1780"), so it is not compared as if it were the year. */
+export const comparableYear = (date: { toDate(): Date } | null | undefined, text?: string | null): number | null => {
+  const range = gedcomYearRange(text);
+  return (range.from === null) !== (range.to === null) ? null : yearOf(date, text);
+};
+
 export const personName = (p: Pick<Person, 'firstName' | 'lastName'>) =>
   [p.firstName, p.lastName].filter((v) => v && v !== 'Unknown').join(' ') || 'Unknown person';
 
@@ -193,8 +199,8 @@ export function knownPerson(person: Person, index: FamilyIndex): KnownPerson {
     surname: person.lastName === 'Unknown' ? '' : person.lastName,
     otherSurnames: [person.maidenName, ...(person.altNames ?? []).map((n) => n.trim().split(/\s+/).pop())].filter((n): n is string => Boolean(n)),
     gender: person.gender,
-    birthYear: yearOf(person.birthDate, person.birthDateText),
-    deathYear: yearOf(person.deathDate, person.deathDateText),
+    birthYear: comparableYear(person.birthDate, person.birthDateText),
+    deathYear: comparableYear(person.deathDate, person.deathDateText),
     birthPlace: person.birthPlace,
     deathPlace: person.deathPlace,
     relatives: relatives.map(personName),
