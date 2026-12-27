@@ -14,7 +14,7 @@ import { lifeStoryToText } from '@/lib/person/lifeStory';
 export function PersonDetailView({ ctx }: { ctx: UiCtx }) {
   const { treeId, tree, person, personId, activeTab, showFullDetails, canEdit, lifeStory, sourceGroups } = ctx;
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="mx-auto max-w-6xl lg:pt-2">
       <PersonDetailHeader ctx={ctx} />
       <PersonOverviewTab ctx={ctx} />
       {showFullDetails && activeTab === 'photos' && tree && (

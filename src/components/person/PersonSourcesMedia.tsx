@@ -13,10 +13,10 @@ export function PersonNotes({ bio, genealogy }: { bio: string | null; genealogy:
   const notes = [...(genealogy?.notes ?? [])];
   if (bio && !notes.some((n) => n.startsWith(bio.slice(0, 200)))) notes.unshift(bio);
   return (
-    <section className="rounded-xl border border-gray-200 bg-white p-6 dark:border-gray-700 dark:bg-gray-800" aria-labelledby="notes-heading">
-      <h2 id="notes-heading" className="mb-3 text-lg font-semibold text-gray-900 dark:text-gray-100">Notes</h2>
+    <section className="rounded-3xl bg-white p-6 dark:bg-gray-800" aria-labelledby="notes-heading">
+      <h2 id="notes-heading" className="mb-3 text-2xl tracking-tight text-gray-900 dark:text-gray-100">Notes</h2>
       {notes.length === 0 ? (
-        <p className="text-sm italic text-gray-400 dark:text-gray-500">No notes yet.</p>
+        <p className="text-sm text-gray-600 dark:text-gray-300">No notes yet.</p>
       ) : (
         <div className="space-y-3">
           {notes.map((n, i) => (
@@ -32,12 +32,12 @@ export function PersonNotes({ bio, genealogy }: { bio: string | null; genealogy:
 export function PersonSources({ groups }: { groups: SourceGroup[] }) {
   const total = groups.reduce((n, g) => n + g.citations.length, 0);
   return (
-    <section className="rounded-xl border border-gray-200 bg-white p-6 dark:border-gray-700 dark:bg-gray-800" aria-labelledby="sources-heading">
-      <h2 id="sources-heading" className="mb-3 text-lg font-semibold text-gray-900 dark:text-gray-100">
+    <section className="rounded-3xl bg-white p-6 dark:bg-gray-800" aria-labelledby="sources-heading">
+      <h2 id="sources-heading" className="mb-3 text-2xl tracking-tight text-gray-900 dark:text-gray-100">
         Sources {total > 0 && <span className="text-sm font-normal text-gray-500">({groups.length} sources, {total} citations)</span>}
       </h2>
       {groups.length === 0 ? (
-        <p className="text-sm italic text-gray-400 dark:text-gray-500">No sources cited.</p>
+        <p className="text-sm text-gray-600 dark:text-gray-300">No sources cited.</p>
       ) : (
         <ol className="space-y-4">
           {groups.map((g, i) => (
@@ -147,15 +147,15 @@ export function PersonMediaLinks({
   const media = genealogy?.media ?? [];
   const missingFiles = media.some((m) => m.type === 'image' && !m.file);
   return (
-    <section className="rounded-xl border border-gray-200 bg-white p-6 dark:border-gray-700 dark:bg-gray-800" aria-labelledby="media-heading">
+    <section className="rounded-3xl bg-white p-6 dark:bg-gray-800" aria-labelledby="media-heading">
       <div className="mb-3 flex items-center justify-between">
-        <h2 id="media-heading" className="text-lg font-semibold text-gray-900 dark:text-gray-100">Media</h2>
+        <h2 id="media-heading" className="text-2xl tracking-tight text-gray-900 dark:text-gray-100">Media</h2>
         <button type="button" onClick={onOpenPhotos} className="text-sm text-emerald-600 hover:text-emerald-700 dark:text-emerald-400">
           Photos &amp; uploads
         </button>
       </div>
       {media.length === 0 ? (
-        <p className="text-sm italic text-gray-400 dark:text-gray-500">No linked media. Upload photos and documents from the Photos and Documents tabs.</p>
+        <p className="text-sm text-gray-600 dark:text-gray-300">No linked media. Upload photos and documents from the Photos and Documents tabs.</p>
       ) : (
         <>
           <ul className="space-y-3">

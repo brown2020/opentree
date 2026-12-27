@@ -18,6 +18,7 @@ import { RESTRICTED_PROFILE_ID } from '@/lib/firebase/personRecords';
 import { uploadPhoto, deleteFile } from '@/lib/firebase/storage';
 import { logTreeActivity } from '@/lib/firebase/activity';
 import { uploadThenRecord } from '@/lib/utils/mediaUpload';
+import { useTreeStore } from '@/lib/stores/treeStore';
 import { useAuth } from './useAuth';
 import type { Photo, PhotoFormData } from '@/lib/types';
 
@@ -168,6 +169,7 @@ export function usePhotos(
           { merge: true }
         );
         await batch.commit();
+        useTreeStore.getState().updatePerson(personId, { profilePhotoUrl: null });
       } else {
         await deleteDoc(photoRef);
       }
@@ -222,6 +224,7 @@ export function usePhotos(
       }
 
       await batch.commit();
+      if (photo) useTreeStore.getState().updatePerson(personId, { profilePhotoUrl: photo.url });
       await fetchPhotos();
       return true;
     } catch (err) {

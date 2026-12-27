@@ -1,0 +1,27 @@
+@property --k {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 1;
+}
+
+.camera { --mark: #047857; }
+.move {
+  fill: none;
+  stroke: var(--mark);
+  stroke-width: calc(2.4px / var(--k));
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+.move[data-on='true'] { stroke-dashoffset: 0; }
+.stop { transform: scale(calc(1 / var(--k))); opacity: 0; }
+.stop[data-on='true'] { opacity: 1; }
+.halo { fill: var(--mark); opacity: .16; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .camera { transition: transform 1.1s cubic-bezier(.45, .05, .25, 1), --k 1.1s cubic-bezier(.45, .05, .25, 1); }
+  .move { transition: stroke-dashoffset 1.1s ease-in-out .25s; }
+  .stop { transition: opacity .4s ease .5s; }
+}
+
+:global(html.dark) .camera { --mark: #6ee7b7; }

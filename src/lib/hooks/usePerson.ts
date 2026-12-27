@@ -176,6 +176,16 @@ export function usePersonDetails(treeId: string | null, personId: string | null)
     return () => { cancelled = true; };
   }, [treeId, personId]);
 
+  // The photo tab changes the avatar in the tree store; show it here without a reload.
+  useEffect(() => useTreeStore.subscribe((next, prev) => {
+    if (next.persons === prev.persons || next.personsKey !== prev.personsKey) return;
+    const now = next.persons.find((p) => p.id === personId);
+    const before = prev.persons.find((p) => p.id === personId);
+    if (now && before && now.profilePhotoUrl !== before.profilePhotoUrl) {
+      setPerson((p) => (p?.id === personId ? { ...p, profilePhotoUrl: now.profilePhotoUrl } : p));
+    }
+  }), [personId]);
+
   return {
     person,
     loading,

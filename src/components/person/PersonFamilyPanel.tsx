@@ -1,13 +1,17 @@
 'use client';
 
+import Image from 'next/image';
 import Link from 'next/link';
-import type { Person } from '@/lib/types';
+import type { Person, Relationship } from '@/lib/types';
 import { chartParents, childrenWith, pairKey, siblingsOf, type FamilyIndex } from '@/lib/tree/familyIndex';
+import { isRenderableImageUrl } from '@/lib/utils/imageUrl';
 import { personYearLabel } from '@/lib/utils/personPrivacy';
 
 interface PersonFamilyPanelProps {
   personId: string;
   index: FamilyIndex;
+  /** When given, links that research added explain why they were made. */
+  relationships?: Relationship[];
   treeId: string;
   getLifespanLabel: (person: Person) => string;
   canViewFull: (person: Person) => boolean;
@@ -15,36 +19,39 @@ interface PersonFamilyPanelProps {
   onAddRelationship?: () => void;
 }
 
-const AVATAR: Record<Person['gender'], string> = {
-  male: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
-  female: 'bg-pink-100 text-pink-700 dark:bg-pink-900/30 dark:text-pink-400',
-  other: 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400',
-  unknown: 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300',
-};
-
-function Row({ person, treeId, lifespan, badge }: { person: Person; treeId: string; lifespan: string; badge?: string }) {
+function Row({ person, treeId, lifespan, badge, why }: { person: Person; treeId: string; lifespan: string; badge?: string; why?: string[] }) {
   return (
     <li>
       <Link
         href={`/person/${person.id}?tree=${treeId}`}
-        className="flex items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-gray-50 dark:hover:bg-gray-700/50"
+        className="group flex items-center gap-3 rounded-xl px-2 py-1.5 hover:bg-gray-100 dark:hover:bg-gray-700/60"
       >
-        <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${AVATAR[person.gender]}`}>
-          {person.firstName[0]}
-          {person.lastName[0]}
-        </span>
+        {isRenderableImageUrl(person.profilePhotoUrl) ? (
+          <Image src={person.profilePhotoUrl} alt="" width={40} height={40} className="size-10 shrink-0 rounded-full object-cover object-[50%_18%]" />
+        ) : (
+          <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-[#e7e8dc] font-serif text-sm text-[#576047] italic dark:bg-[#3a4036] dark:text-[#c9d0bb]">
+            {person.firstName[0]}
+            {person.lastName[0]}
+          </span>
+        )}
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-medium text-gray-900 dark:text-gray-100">
+          <span className="block truncate font-serif text-[17px] leading-tight text-gray-900 group-hover:underline dark:text-gray-100">
             {[person.firstName, person.middleName, person.lastName].filter(Boolean).join(' ')}
           </span>
-          <span className="block text-xs text-gray-500 dark:text-gray-400">{lifespan}</span>
+          <span className="block text-xs text-gray-600 dark:text-gray-400">{lifespan}</span>
         </span>
         {badge && (
-          <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
+          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">
             {badge}
           </span>
         )}
       </Link>
+      {why && why.length > 0 && (
+        <details className="ml-[3.75rem] text-xs text-gray-600 dark:text-gray-300">
+          <summary className="cursor-pointer py-0.5">How we know</summary>
+          {why.map((note) => <p key={note} className="pb-1.5 leading-relaxed">{note}</p>)}
+        </details>
+      )}
     </li>
   );
 }
@@ -52,9 +59,9 @@ function Row({ person, treeId, lifespan, badge }: { person: Person; treeId: stri
 function Heading({ children, onAdd, addLabel }: { children: React.ReactNode; onAdd?: () => void; addLabel?: string }) {
   return (
     <div className="mb-1 mt-4 flex items-center justify-between first:mt-0">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">{children}</h3>
+      <h3 className="text-sm text-gray-600 dark:text-gray-400">{children}</h3>
       {onAdd && (
-        <button type="button" onClick={onAdd} className="text-xs text-emerald-600 hover:text-emerald-700 dark:text-emerald-400" aria-label={addLabel}>
+        <button type="button" onClick={onAdd} className="text-xs font-medium text-emerald-800 hover:underline dark:text-emerald-300" aria-label={addLabel}>
           + Add
         </button>
       )}
@@ -70,6 +77,7 @@ function capitalize(v: string) {
 export function PersonFamilyPanel({
   personId,
   index,
+  relationships,
   treeId,
   getLifespanLabel,
   canViewFull,
@@ -91,6 +99,8 @@ export function PersonFamilyPanel({
   );
   const siblings = siblingsOf(index, personId);
 
+  const whyLinked = (type: Relationship['type'], a: string, b: string) =>
+    relationships?.find((r) => r.type === type && ((r.person1Id === a && r.person2Id === b) || (type === 'spouse' && r.person1Id === b && r.person2Id === a)))?.notes;
   const parentBadge = (id: string) => {
     const link = parentLinks.find((p) => p.id === id);
     return link && link.pedigree !== 'birth' ? capitalize(link.pedigree) : undefined;
@@ -108,11 +118,11 @@ export function PersonFamilyPanel({
   };
 
   return (
-    <section className="rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-700 dark:bg-gray-800" aria-labelledby="family-heading">
+    <section className="rounded-3xl bg-white p-5 dark:bg-gray-800" aria-labelledby="family-heading">
       <div className="mb-3 flex items-center justify-between">
-        <h2 id="family-heading" className="text-lg font-semibold text-gray-900 dark:text-gray-100">Family</h2>
+        <h2 id="family-heading" className="text-2xl tracking-tight text-gray-900 dark:text-gray-100">Family</h2>
         {onAddRelationship && (
-          <button type="button" onClick={onAddRelationship} className="text-sm text-emerald-600 hover:text-emerald-700 dark:text-emerald-400">
+          <button type="button" onClick={onAddRelationship} className="text-sm font-medium text-emerald-800 hover:underline dark:text-emerald-300">
             Link person
           </button>
         )}
@@ -122,12 +132,12 @@ export function PersonFamilyPanel({
         Parents
       </Heading>
       {orderedParents.length === 0 ? (
-        <p className="px-2 text-xs italic text-gray-400">No parents recorded</p>
+        <p className="px-2 text-sm text-gray-600 dark:text-gray-400">No parents recorded</p>
       ) : (
         <ul>
           {orderedParents.map((id) => {
             const p = get(id);
-            return p ? <Row key={id} person={p} treeId={treeId} lifespan={getLifespanLabel(p)} badge={parentBadge(id)} /> : null;
+            return p ? <Row key={id} person={p} treeId={treeId} lifespan={getLifespanLabel(p)} badge={parentBadge(id)} why={whyLinked('parent-child', id, personId)} /> : null;
           })}
         </ul>
       )}
@@ -136,7 +146,7 @@ export function PersonFamilyPanel({
         Spouses &amp; children
       </Heading>
       {spouses.length === 0 && soloChildren.length === 0 && childrenWithOthers.length === 0 && (
-        <p className="px-2 text-xs italic text-gray-400">No spouses or children recorded</p>
+        <p className="px-2 text-sm text-gray-600 dark:text-gray-400">No spouses or children recorded</p>
       )}
       {spouses.map((spouseId) => {
         const spouse = get(spouseId);
@@ -146,15 +156,15 @@ export function PersonFamilyPanel({
         const marriage = showDate ? personYearLabel(rel.marriageDate, rel.marriageDateText) : '';
         const kids = childrenWith(index, personId, spouseId);
         return (
-          <div key={spouseId} className="mb-2 rounded-lg border border-gray-100 p-1 dark:border-gray-700">
+          <div key={spouseId} className="mb-2">
             <ul>
-              <Row person={spouse} treeId={treeId} lifespan={`${getLifespanLabel(spouse)}${marriage ? ` · m. ${marriage}` : ''}`} />
+              <Row person={spouse} treeId={treeId} lifespan={`${getLifespanLabel(spouse)}${marriage ? `, married ${marriage}` : ''}`} why={whyLinked('spouse', personId, spouseId)} />
             </ul>
             {kids.length > 0 && (
               <ul className="ml-5 border-l border-gray-200 pl-2 dark:border-gray-700">
                 {kids.map((id) => {
                   const c = get(id);
-                  return c ? <Row key={id} person={c} treeId={treeId} lifespan={getLifespanLabel(c)} badge={childBadge(id)} /> : null;
+                  return c ? <Row key={id} person={c} treeId={treeId} lifespan={getLifespanLabel(c)} badge={childBadge(id)} why={whyLinked('parent-child', personId, id)} /> : null;
                 })}
               </ul>
             )}
@@ -165,19 +175,19 @@ export function PersonFamilyPanel({
         <ul>
           {[...soloChildren, ...childrenWithOthers].map((id) => {
             const c = get(id);
-            return c ? <Row key={id} person={c} treeId={treeId} lifespan={getLifespanLabel(c)} badge={childBadge(id)} /> : null;
+            return c ? <Row key={id} person={c} treeId={treeId} lifespan={getLifespanLabel(c)} badge={childBadge(id)} why={whyLinked('parent-child', personId, id)} /> : null;
           })}
         </ul>
       )}
       {onQuickAdd && (
-        <button type="button" onClick={() => onQuickAdd('child')} className="mt-1 px-2 text-xs text-emerald-600 hover:text-emerald-700 dark:text-emerald-400">
+        <button type="button" onClick={() => onQuickAdd('child')} className="mt-1 px-2 text-xs font-medium text-emerald-800 hover:underline dark:text-emerald-300">
           + Add child
         </button>
       )}
 
-      <Heading>Siblings ({siblings.length})</Heading>
+      <Heading>Siblings</Heading>
       {siblings.length === 0 ? (
-        <p className="px-2 text-xs italic text-gray-400">No siblings recorded</p>
+        <p className="px-2 text-sm text-gray-600 dark:text-gray-400">No siblings recorded</p>
       ) : (
         <ul>
           {siblings.map((id) => {

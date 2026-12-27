@@ -11,7 +11,7 @@ export function PersonOverviewTab({ ctx }: { ctx: UiCtx }) {
   const {
     activeTab, showFullDetails, displayPerson, personId, treeId, familyIndex, genealogy,
     genealogyLoading, lifeEvents, sourceGroups, getLifespanLabel, canViewFullPerson,
-    setQuickAddType, setRelModalOpen, setActiveTab, canEdit, lifeStory,
+    relationships, setQuickAddType, setRelModalOpen, setActiveTab, canEdit, lifeStory,
   } = ctx;
   if (activeTab !== 'overview') return null;
 
@@ -19,6 +19,7 @@ export function PersonOverviewTab({ ctx }: { ctx: UiCtx }) {
     <PersonFamilyPanel
       personId={personId}
       index={familyIndex}
+      relationships={relationships}
       treeId={treeId}
       getLifespanLabel={getLifespanLabel}
       canViewFull={canViewFullPerson}
@@ -38,16 +39,21 @@ export function PersonOverviewTab({ ctx }: { ctx: UiCtx }) {
     );
   }
 
+  const showStory = lifeStory && !genealogyLoading;
   return (
-    <div className="grid gap-6 lg:grid-cols-3">
-      <div className="space-y-6 lg:col-span-2">
-        {lifeStory && !genealogyLoading && <LifeStoryCard story={lifeStory} sources={sourceGroups} />}
-        <PersonFactsTimeline events={lifeEvents} treeId={treeId} loading={genealogyLoading} />
-        <PersonNotes bio={displayPerson.bio} genealogy={genealogy} />
-        <PersonSources groups={sourceGroups} />
-        <PersonMediaLinks genealogy={genealogy} onOpenPhotos={() => setActiveTab('photos')} />
+    <div className="space-y-16 pb-20">
+      <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_340px]">
+        {showStory ? <LifeStoryCard story={lifeStory} sources={sourceGroups} bio={displayPerson.bio} /> : <div />}
+        {familyPanel}
       </div>
-      <div className="space-y-6">{familyPanel}</div>
+      <PersonFactsTimeline events={lifeEvents} treeId={treeId} name={displayPerson.firstName} isLiving={displayPerson.isLiving} loading={genealogyLoading} />
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        <PersonSources groups={sourceGroups} />
+        <div className="space-y-6">
+          <PersonNotes bio={showStory ? null : displayPerson.bio} genealogy={genealogy} />
+          <PersonMediaLinks genealogy={genealogy} onOpenPhotos={() => setActiveTab('photos')} />
+        </div>
+      </div>
     </div>
   );
 }
