@@ -87,10 +87,22 @@ const GUIDES: Guide[] = [
 const JEWISH = 'If the family was Jewish: JewishGen town pages, Yad Vashem names database, Arolsen Archives, yizkor book translations and landsmanshaft burial lists.';
 const AFRICAN_AMERICAN = 'If the family was African American: before 1870 enslaved people are named mainly in owners’ probate, bills of sale and plantation papers; use Freedmen’s Bureau and Freedman’s Bank records, the 1870 census, U.S. Colored Troops files and the Last Seen advertisements (informationwanted.org).';
 
-const matching = (places: (string | null | undefined)[]) => {
-  const text = places.filter(Boolean).join(' | ');
-  return GUIDES.filter((g) => g.places.test(text)).slice(0, 3);
+/** The guide with the longest match, so "New Hampshire" is not read as Hampshire nor "New South Wales" as Wales. */
+const guideFor = (text: string) => GUIDES
+  .map((g) => ({ g, length: g.places.exec(text)?.[0].length ?? 0 }))
+  .reduce<{ g?: (typeof GUIDES)[number]; length: number }>((best, x) => (x.length > best.length ? x : best), { length: 0 }).g;
+
+/** Places run from small to large, so the end decides: "Kent, Connecticut" is not in England. */
+const guideOfPlace = (place: string) => {
+  for (const part of place.split(',').reverse()) {
+    const guide = guideFor(part);
+    if (guide) return guide;
+  }
+  return guideFor(place);
 };
+
+const matching = (places: (string | null | undefined)[]) =>
+  [...new Set(places.flatMap((p) => (p ? guideOfPlace(p) ?? [] : [])))].slice(0, 3);
 
 /** ISO country hint for the search engine, when the places point to one country. */
 const ISO: Record<string, string> = {
