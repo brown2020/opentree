@@ -1,5 +1,6 @@
+import type { Gender } from '@/lib/types';
 import { isHuman, parseWikidataPerson, referencedItems, WIKIDATA_LANGUAGES, type WikidataEntity } from '@/lib/research/wikidataParse';
-import type { ExternalPerson, ExternalPlace } from '@/lib/research/types';
+import type { ExternalPerson, ExternalPlace, FamousDescendant } from '@/lib/research/types';
 import { fold } from '@/lib/research/names';
 import { createCache, HOUR } from './cache';
 import { sourceJson, withParams } from './http';
@@ -113,6 +114,66 @@ export async function searchWikidata({ given, surname, birthYear, deathYear }: P
   if (deathYear) queries.push(search(`${first} ${clean(surname)} ${deathYear}`, 6));
   const found = [...new Set((await Promise.all(queries)).flat())].filter((id) => /^Q\d+$/.test(id)).slice(0, 30);
   return found.length > 0 ? wikidataPeople(found) : [];
+}
+
+const FAME = 25;
+const MAX_FAMOUS = 40;
+const MAX_DEPTH = 16;
+const LIVING_PARENTS_BORN_AFTER = 1930;
+const GENDERS: Record<string, Gender> = { Q6581097: 'male', Q6581072: 'female' };
+const famous = createCache<FamousDescendant[]>(400, 24 * HOUR);
+
+/** Every descendant within reach, breadth first, with the parent each was reached through. */
+const descent = (id: string, select: string, more = '') => `SELECT ${select} WHERE {
+  SERVICE gas:service {
+    gas:program gas:gasClass "com.bigdata.rdf.graph.analytics.BFS"; gas:in wd:${id}; gas:traversalDirection "Forward";
+      gas:out ?d; gas:out1 ?depth; gas:out2 ?parent; gas:linkType wdt:P40; gas:maxIterations ${MAX_DEPTH} . }
+  ${more} }`;
+
+const sparql = async (query: string) =>
+  (await sourceJson<{ results: { bindings: SparqlRow[] } }>(SPARQL, {
+    method: 'POST', body: new URLSearchParams({ query, format: 'json' }), headers: { Accept: 'application/sparql-results+json' }, timeoutMs: 25_000, maxBytes: 20_000_000, retries: 1,
+  })).results.bindings;
+const itemId = (value: string | undefined) => /Q\d+$/.exec(value ?? '')?.[0];
+
+/** Well-known people who have died and descend from this person, best known first. */
+export async function famousDescendants(id: string): Promise<FamousDescendant[]> {
+  const cached = famous.get(id);
+  if (cached) return cached;
+  const [notable, all] = await Promise.all([
+    sparql(`${descent(id, '?d ?fame (MIN(?b) AS ?born) (MAX(?x) AS ?died) (SAMPLE(?i) AS ?image) (SAMPLE(?g) AS ?gender)',
+      `?d wikibase:sitelinks ?fame. FILTER(?fame >= ${FAME}) ?d wdt:P570 ?x. OPTIONAL { ?d wdt:P569 ?b } OPTIONAL { ?d wdt:P18 ?i } OPTIONAL { ?d wdt:P21 ?g }`)} GROUP BY ?d ?fame ORDER BY DESC(?fame) LIMIT ${MAX_FAMOUS}`),
+    sparql(descent(id, '?d ?parent')),
+  ]);
+  const parentOf = new Map(all.map((row) => [itemId(row.d?.value), itemId(row.parent?.value)]));
+  const pathTo = (person: string) => {
+    const path = [person];
+    for (let at = parentOf.get(person); at && path.length <= MAX_DEPTH; at = parentOf.get(at)) {
+      path.unshift(at);
+      if (at === id) return path;
+    }
+    return null;
+  };
+  const found = notable.flatMap((row) => {
+    const person = itemId(row.d?.value);
+    const died = parseInt(row.died?.value ?? '', 10);
+    const path = person && person !== id ? pathTo(person) : null;
+    return person && path && died > 0 ? [{ person, path, died, born: parseInt(row.born?.value ?? '', 10) || undefined, fame: Number(row.fame?.value), gender: GENDERS[itemId(row.gender?.value) ?? ''] ?? 'unknown', image: row.image?.value }] : [];
+  });
+  // Someone who died young may have parents who are alive; those are not named.
+  const recent = [...new Set(found.filter((f) => (f.born ?? 0) > LIVING_PARENTS_BORN_AFTER).flatMap((f) => f.path.slice(-4, -1)))];
+  const living = new Set(recent.length === 0 ? [] : (await sparql(
+    `SELECT ?d WHERE { VALUES ?d { ${recent.map((r) => `wd:${r}`).join(' ')} } FILTER NOT EXISTS { ?d wdt:P570 ?x } }`
+  )).map((row) => itemId(row.d?.value)));
+  const [described] = await Promise.all([entities(found.map((f) => f.person), 'descriptions'), loadLabels(found.flatMap((f) => f.path))]);
+  const descriptions = new Map(described.map((e) => [e.id, e.descriptions?.en?.value]));
+  const people = found.map(({ person, path, image, ...rest }): FamousDescendant => ({
+    ...rest, id: person, name: labels.get(person) || person, description: descriptions.get(person),
+    image: image ? decodeURIComponent(image.split('/').pop()!) : undefined,
+    path: path.map((step) => ({ id: step, name: living.has(step) ? 'Private' : labels.get(step) || 'Unnamed' })),
+  }));
+  famous.set(id, people);
+  return people;
 }
 
 export async function wikidataReachable(): Promise<boolean> {

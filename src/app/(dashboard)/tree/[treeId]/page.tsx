@@ -32,6 +32,7 @@ export type ViewMode =
   | 'pedigree'
   | 'fan'
   | 'map'
+  | 'discoveries'
   | 'descendants'
   | 'family'
   | 'connected'
@@ -39,6 +40,9 @@ export type ViewMode =
   | 'indexes'
   | 'places'
   | 'checker';
+
+/** Views that fill the window, with the tree's menu and tabs floating over them. */
+const WORKSPACE_VIEWS = new Set<ViewMode>(['fan', 'map', 'discoveries']);
 
 /** Above this size the all-in-one connected view is limited to the root's neighborhood. */
 const LARGE_TREE = 300;
@@ -363,15 +367,16 @@ export default function TreePage() {
     <div className={`flex h-full flex-col ${panelOpen ? 'lg:mr-[396px]' : ''}`}>
       {actionError && (
         <div role="alert" className={`flex items-center justify-between rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-400 ${
-          viewMode === 'fan' || viewMode === 'map' ? 'fixed inset-x-4 top-28 z-50 mx-auto max-w-lg' : 'mb-4'
+          WORKSPACE_VIEWS.has(viewMode) ? 'fixed inset-x-4 top-28 z-50 mx-auto max-w-lg' : 'mb-4'
         }`}>
           <span>{actionError}</span>
           <button type="button" aria-label="Dismiss error" onClick={() => setActionError(null)} className="ml-4 text-xl">×</button>
         </div>
       )}
-      {(viewMode === 'fan' || viewMode === 'map') && chartRoot ? (
+      {WORKSPACE_VIEWS.has(viewMode) && chartRoot ? (
         <FanWorkspace
-          view={viewMode}
+          view={viewMode as 'fan' | 'map' | 'discoveries'}
+          relationships={relationships}
           tree={tree}
           index={familyIndex}
           rootId={chartRoot}
@@ -382,7 +387,7 @@ export default function TreePage() {
           canViewFull={canViewFullPerson}
           getLifespanLabel={getLifespanLabel}
           onView={(view) => { setSelectedPersonId(null); setViewMode(view); }}
-          onCenter={(id) => { if (viewMode !== 'map') setViewMode('fan'); setRootPersonId(id); }}
+          onCenter={(id) => { if (viewMode === 'fan') setViewMode('fan'); setRootPersonId(id); }}
           onSetHome={(id) => { setViewMode('fan'); void handleChangeRoot(id); }}
           onSettings={() => setSettingsOpen(true)}
           onCalculate={() => setCalcOpen(true)}

@@ -162,15 +162,13 @@
   .controls div button { width: 28px; }
   .views button { padding-inline: 6px; }
 }
-@media (prefers-color-scheme: dark) {
-  .workspace {
-    --paper: #1e211e;
-    --surface: #323630f0;
-    --ink: #f0f0e7;
-  }
-  .wedge path { fill-opacity: .35; stroke-opacity: .4; }
-  .wedge path[stroke-dasharray] { fill-opacity: .06; }
+:global(html.dark) .workspace {
+  --paper: #1e211e;
+  --surface: #323630f0;
+  --ink: #f0f0e7;
 }
+:global(html.dark) .wedge path { fill-opacity: .35; stroke-opacity: .4; }
+:global(html.dark) .wedge path[stroke-dasharray] { fill-opacity: .06; }
 
 /* While research runs, wedges slide and fill in instead of jumping. */
 @media (prefers-reduced-motion: no-preference) {

@@ -4,7 +4,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { ViewMode } from '@/app/(dashboard)/tree/[treeId]/page';
-import type { Person, Tree } from '@/lib/types';
+import type { Person, Relationship, Tree } from '@/lib/types';
 import type { FamilyIndex } from '@/lib/tree/familyIndex';
 import { ahnentafelTitle, type FanWedge } from '@/lib/tree/fanChart';
 import { GrowButton } from '@/components/research/GrowButton';
@@ -17,9 +17,11 @@ import { FanPersonDrawer } from './FanPersonDrawer';
 import styles from './fan.module.css';
 
 const FamilyMapView = dynamic(() => import('../map/FamilyMapView').then((m) => m.FamilyMapView), { ssr: false });
+const DiscoveriesView = dynamic(() => import('../discoveries/DiscoveriesView').then((m) => m.DiscoveriesView), { ssr: false });
 
 interface FanWorkspaceProps {
-  view: 'fan' | 'map';
+  view: 'fan' | 'map' | 'discoveries';
+  relationships: Relationship[];
   tree: Tree;
   index: FamilyIndex;
   rootId: string;
@@ -41,14 +43,16 @@ interface FanWorkspaceProps {
 
 const views = [
   ['fan', 'Tree'],
+  ['map', 'Map'],
+  ['discoveries', 'Discoveries'],
   ['connected', 'Connected'],
   ['people', 'People'],
-  ['map', 'Map'],
   ['checker', 'Research'],
 ] as const;
 
 export function FanWorkspace({
   view: current,
+  relationships,
   tree,
   index,
   rootId,
@@ -99,6 +103,8 @@ export function FanWorkspace({
     <section className={styles.workspace} aria-label="Family tree" data-fan-workspace data-panel={researching}>
       {current === 'map' ? (
         <FamilyMapView treeId={tree.id} index={index} homeId={rootId} getLifespanLabel={getLifespanLabel} />
+      ) : current === 'discoveries' ? (
+        <DiscoveriesView treeId={tree.id} index={index} relationships={relationships} homeId={rootId} canEdit={canEdit} getLifespanLabel={getLifespanLabel} />
       ) : <FanChart
         rootId={rootId}
         index={index}

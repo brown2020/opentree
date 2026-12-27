@@ -6,7 +6,7 @@ import { familySearchAncestry, familySearchConfig, FS_TOKEN_COOKIE, searchFamily
 import { SourceError } from '@/lib/server/research/http';
 import { familyHistories } from '@/lib/server/research/library';
 import { findBirths, findMarriages } from '@/lib/server/research/openarchives';
-import { searchWikidata, wikidataPeople } from '@/lib/server/research/wikidata';
+import { famousDescendants, searchWikidata, wikidataPeople } from '@/lib/server/research/wikidata';
 import { commonsPhoto, wikipediaBiography } from '@/lib/server/research/wikimedia';
 
 export const runtime = 'nodejs';
@@ -45,6 +45,8 @@ async function run(request: LookupRequest, familySearchToken: string | null): Pr
       return { records: await findBirths(request.child, request.from, request.to, request.place) };
     case 'library':
       return { leads: await familyHistories(request.surname) };
+    case 'descendants':
+      return { people: await famousDescendants(request.id) };
   }
 }
 

@@ -87,6 +87,4 @@
   .list li { flex: none; }
   .row { width: 190px; gap: 7px; padding: 8px 12px; font-size: 12.5px; border: 1px solid #8883; border-radius: 14px; }
 }
-@media (prefers-color-scheme: dark) {
-  .sea { --land: #2b302b; --coast: #4a5148; --line: #41473f; --other: #a19c8d; --card: #262a26f2; background: #171b1d; color: #f0f0e7; }
-}
+:global(html.dark) .sea { --land: #2b302b; --coast: #4a5148; --line: #41473f; --other: #a19c8d; --card: #262a26f2; background: #171b1d; color: #f0f0e7; }

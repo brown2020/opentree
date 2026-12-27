@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* The class is set before first paint by the script in layout.tsx, from the saved theme or the system. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
   --background: #f8f7f2;
   --foreground: #292923;
@@ -28,14 +31,8 @@
   --font-serif: var(--font-display), Georgia, 'Times New Roman', serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not(.light) {
-    --background: #1e211e;
-    --foreground: #f0f0e7;
-  }
-}
-
 html.dark {
+  color-scheme: dark;
   --background: #1e211e;
   --foreground: #f0f0e7;
 }

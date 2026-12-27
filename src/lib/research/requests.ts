@@ -13,6 +13,7 @@ export const lookupSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('marriages'), groom: person, bride: person, from: year, to: year }),
   z.object({ op: z.literal('births'), child: person, from: year, to: year, place: z.string().trim().max(120).optional() }),
   z.object({ op: z.literal('library'), surname: name }),
+  z.object({ op: z.literal('descendants'), id: z.string().regex(/^Q\d{1,12}$/) }),
 ]);
 
 export type LookupRequest = z.infer<typeof lookupSchema>;

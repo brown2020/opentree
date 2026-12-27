@@ -162,3 +162,18 @@ export interface SourceStatus {
   state: 'ready' | 'connect' | 'needs-setup' | 'unavailable';
   detail?: string;
 }
+
+/** A well-known person who has died, descended from someone in the tree. */
+export interface FamousDescendant {
+  id: string;
+  name: string;
+  gender: Gender;
+  description?: string;
+  born?: number;
+  died: number;
+  /** Number of Wikipedia languages with an article: a rough measure of fame. */
+  fame: number;
+  image?: string;
+  /** From the shared ancestor down to this person, both included. */
+  path: { id: string; name: string }[];
+}
