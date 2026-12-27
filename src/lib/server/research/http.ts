@@ -10,6 +10,7 @@ const ALLOWED_HOSTS = new Set([
   'en.wikipedia.org',
   'commons.wikimedia.org',
   'upload.wikimedia.org',
+  'thumb.wikimedia.org',
   'api.openarchieven.nl',
   'archive.org',
   'api.familysearch.org',

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { parseGedcomDate } from '@/lib/gedcom/date';
 
 export const loginSchema = z.object({
   email: z.email('Please enter a valid email address'),
@@ -37,6 +38,16 @@ export const treeSchema = z.object({
     .optional(),
 });
 
+/** Years, months, and approximations are fine; anything else must be in (parentheses) so typos are not saved as dates. */
+const dateText = z
+  .string()
+  .max(100, 'Date must be less than 100 characters')
+  .refine((text) => {
+    const date = parseGedcomDate(text);
+    return !date || date.qualifier !== 'phrase' || /^\s*\(.*\)\s*$/.test(text);
+  }, 'Try a date like 1842, March 1842, 12 Mar 1842, or about 1842')
+  .optional();
+
 export const personSchema = z.object({
   firstName: z
     .string()
@@ -56,11 +67,14 @@ export const personSchema = z.object({
     .optional(),
   gender: z.enum(['male', 'female', 'other', 'unknown']),
   birthDate: z.date().optional().nullable(),
+  /** As typed; when present it decides `birthDate`. */
+  birthDateText: dateText,
   birthPlace: z
     .string()
     .max(200, 'Birth place must be less than 200 characters')
     .optional(),
   deathDate: z.date().optional().nullable(),
+  deathDateText: dateText,
   deathPlace: z
     .string()
     .max(200, 'Death place must be less than 200 characters')

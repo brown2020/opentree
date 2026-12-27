@@ -36,6 +36,7 @@ import { removePersonRelationships, deleteAllTreeRelationships } from './relatio
 import { deleteAllTreeMembers, deleteAllTreeInvites } from './members';
 import { deleteAllTreeActivity } from './activity';
 import { deleteAllTreeSources, GENEALOGY_DOC_ID } from './genealogy';
+import { formatGedcomDateValue, gedcomDateToJsDate, parseGedcomDate } from '@/lib/gedcom/date';
 import type { Tree, Person } from '@/lib/types';
 import type { TreeSchemaFormData, PersonSchemaFormData } from '@/lib/utils/validation';
 
@@ -276,6 +277,13 @@ async function migrateLegacySensitiveFields(
 }
 
 // Person operations
+/** A date as stored: the point in time for sorting, and the text that keeps "about 1842" honest. */
+function dateFields(field: 'birthDate' | 'deathDate', date: Date | null | undefined, text: string | undefined): Record<string, unknown> {
+  const parsed = parseGedcomDate(text);
+  const value = text === undefined ? date ?? null : gedcomDateToJsDate(parsed);
+  return { [field]: value ? Timestamp.fromDate(value) : null, [`${field}Text`]: parsed ? formatGedcomDateValue(parsed) : null };
+}
+
 export async function createPerson(
   treeId: string,
   data: PersonSchemaFormData
@@ -294,9 +302,9 @@ export async function createPerson(
     treeId,
     middleName: data.middleName || null,
     maidenName: data.maidenName || null,
-    birthDate: data.birthDate ? Timestamp.fromDate(data.birthDate) : null,
+    ...dateFields('birthDate', data.birthDate, data.birthDateText),
     birthPlace: data.birthPlace || null,
-    deathDate: data.deathDate ? Timestamp.fromDate(data.deathDate) : null,
+    ...dateFields('deathDate', data.deathDate, data.deathDateText),
     deathPlace: data.deathPlace || null,
     bio: data.bio || null,
     profilePhotoUrl: null,
@@ -435,11 +443,15 @@ export async function updatePerson(
       ? await readRestrictedProfile(treeId, personId)
       : null;
   // A changed date replaces any imported approximate date text ("ABT 1850").
-  if (data.birthDate !== undefined) {
+  if (data.birthDateText !== undefined) {
+    Object.assign(restrictedUpdate, dateFields('birthDate', null, data.birthDateText));
+  } else if (data.birthDate !== undefined) {
     restrictedUpdate.birthDate = data.birthDate ? Timestamp.fromDate(data.birthDate) : null;
     if (!sameDay(existing?.birthDate, data.birthDate)) restrictedUpdate.birthDateText = null;
   }
-  if (data.deathDate !== undefined) {
+  if (data.deathDateText !== undefined) {
+    Object.assign(restrictedUpdate, dateFields('deathDate', null, data.deathDateText));
+  } else if (data.deathDate !== undefined) {
     restrictedUpdate.deathDate = data.deathDate ? Timestamp.fromDate(data.deathDate) : null;
     if (!sameDay(existing?.deathDate, data.deathDate)) restrictedUpdate.deathDateText = null;
   }

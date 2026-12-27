@@ -280,7 +280,7 @@ function ViewTabs({
           </button>
         </span>
       ))}
-      <span className="ml-auto whitespace-nowrap px-3 text-xs text-gray-400">{personCount.toLocaleString()} people</span>
+      <span className="ml-auto whitespace-nowrap px-3 text-xs text-gray-400">{personCount.toLocaleString()} {personCount === 1 ? 'person' : 'people'}</span>
     </div>
   );
 }

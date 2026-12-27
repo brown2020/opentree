@@ -6,6 +6,8 @@ import type { ViewMode } from '@/app/(dashboard)/tree/[treeId]/page';
 import type { Person, Tree } from '@/lib/types';
 import type { FamilyIndex } from '@/lib/tree/familyIndex';
 import { ahnentafelTitle, type FanWedge } from '@/lib/tree/fanChart';
+import { GrowButton } from '@/components/research/GrowButton';
+import { useResearchStore } from '@/lib/research/session';
 import { Modal } from '@/components/ui/Modal';
 import { ActivityFeed } from '../ActivityFeed';
 import { TreeSearch } from '../TreeSearch';
@@ -62,6 +64,7 @@ export function FanWorkspace({
 }: FanWorkspaceProps) {
   const [selection, select] = useState<FanWedge | null>(null);
   const [activity, setActivity] = useState(false);
+  const researching = useResearchStore((s) => s.panelOpen);
   const search = useRef<HTMLDivElement>(null);
   const people = useMemo(() => [...index.byId.values()], [index]);
   const person = selection?.id ? index.byId.get(selection.id) : null;
@@ -88,7 +91,7 @@ export function FanWorkspace({
   }, []);
 
   return (
-    <section className={styles.workspace} aria-label="Family tree" data-fan-workspace>
+    <section className={styles.workspace} aria-label="Family tree" data-fan-workspace data-panel={researching}>
       <FanChart
         rootId={rootId}
         index={index}
@@ -131,6 +134,7 @@ export function FanWorkspace({
           <span aria-hidden>⌄</span>
         </button>
         <div className="ml-auto flex shrink-0 gap-2">
+          {canEdit && <GrowButton treeId={tree.id} className={styles.grow} />}
           <button
             type="button"
             onClick={openSearch}
@@ -150,7 +154,7 @@ export function FanWorkspace({
               <circle cx="10" cy="10" r="6.5" />
               <path d="m15 15 6 6" />
             </svg>
-            Search <kbd className="hidden text-xs opacity-60 sm:inline">⌘ K</kbd>
+            <span className={styles.wide}>Search</span> <kbd className="hidden text-xs opacity-60 xl:inline">⌘ K</kbd>
           </button>
           {canEdit && (
             <button type="button" onClick={onAdd} className={styles.pill} aria-label="Add Person" title="Add Person">

@@ -3,6 +3,7 @@
 import type { UiCtx } from '@/lib/types/uiCtx';
 
 import { Button } from '@/components/ui/Button';
+import { GrowButton } from '@/components/research/GrowButton';
 import { TreeSearch } from '@/components/tree/TreeSearch';
 
 export function TreePageHeader({ ctx }: { ctx: UiCtx }) {
@@ -83,7 +84,7 @@ export function TreePageHeader({ ctx }: { ctx: UiCtx }) {
           )}
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           {/* Search */}
           <div className="w-48 lg:w-64">
             <TreeSearch
@@ -120,6 +121,7 @@ export function TreePageHeader({ ctx }: { ctx: UiCtx }) {
           )}
 
           {/* Action buttons */}
+          {canEdit && displayPersons.length > 0 && <GrowButton treeId={treeId} className="h-9" />}
           {canEdit && (
           <Button onClick={() => setAddModalOpen(true)} size="sm">
             <svg

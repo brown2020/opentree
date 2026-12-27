@@ -41,9 +41,40 @@ export function ringRadii(generation: number): [number, number] {
   return [inner, inner + ringWidth(generation)];
 }
 
+/** Smallest part of a wedge that either parent may get, by generation. The first rings stay close to even. */
+const MIN_SHARE = [0, 0.34, 0.26, 0.2];
+const minShare = (generation: number) => MIN_SHARE[generation] ?? 0.14;
+
 /**
- * Ancestor fan chart in Ahnentafel order: generation g has 2^g slots, the
- * father of slot n is 2n and the mother 2n+1. Unknown parents of known people
+ * Give each branch room according to how much of it is known. Splitting every
+ * ring evenly halves a line's width per generation, so a well-researched line
+ * would shrink to a hair while empty branches take up most of the chart.
+ */
+function spreadAngles(wedges: FanWedge[]) {
+  const byNumber = new Map(wedges.map((w) => [w.ahnentafel, w]));
+  const weight = new Map<number, number>();
+  for (let i = wedges.length - 1; i >= 0; i--) {
+    const w = wedges[i];
+    const above = (weight.get(w.ahnentafel * 2) ?? 0) + (weight.get(w.ahnentafel * 2 + 1) ?? 0);
+    weight.set(w.ahnentafel, w.id ? Math.max(1, above) : 0.3);
+  }
+  for (const w of wedges) {
+    const father = byNumber.get(w.ahnentafel * 2);
+    const mother = byNumber.get(w.ahnentafel * 2 + 1);
+    if (!father || !mother) continue;
+    const [from, to] = w.generation === 0 ? [-FAN_SWEEP / 2, FAN_SWEEP / 2] : [w.startAngle, w.endAngle];
+    const min = minShare(father.generation);
+    const share = weight.get(father.ahnentafel)! / (weight.get(father.ahnentafel)! + weight.get(mother.ahnentafel)!);
+    const middle = from + (to - from) * (min + share * (1 - 2 * min));
+    father.startAngle = from;
+    father.endAngle = mother.startAngle = middle;
+    mother.endAngle = to;
+  }
+}
+
+/**
+ * Ancestor fan chart in Ahnentafel order: the father of slot n is 2n and the
+ * mother 2n+1. Unknown parents of known people
  * get empty wedges so gaps in the research are visible at a glance. Pedigree
  * collapse (the same ancestor reached twice) is drawn in both places; loops
  * from bad data are cut.
@@ -55,18 +86,14 @@ export function layoutFan(index: FamilyIndex, rootId: string, generations: numbe
   if (!index.byId.has(rootId)) return { wedges, radius: 0, completeness: [], truncated: false };
 
   const visit = (id: string | null, ahnentafel: number, generation: number, childId: string | null) => {
-    const slots = 2 ** generation;
-    const slot = ahnentafel - slots;
-    const step = FAN_SWEEP / slots;
-    const start = -FAN_SWEEP / 2 + slot * step;
     const [innerRadius, outerRadius] = ringRadii(generation);
     wedges.push({
       id,
       ahnentafel,
       generation,
       childId,
-      startAngle: generation === 0 ? 0 : start,
-      endAngle: generation === 0 ? Math.PI * 2 : start + step,
+      startAngle: 0,
+      endAngle: Math.PI * 2,
       innerRadius,
       outerRadius,
     });
@@ -100,6 +127,7 @@ export function layoutFan(index: FamilyIndex, rootId: string, generations: numbe
     }
     start = end;
   }
+  spreadAngles(wedges);
   return { wedges, radius: wedges[wedges.length - 1].outerRadius, completeness, truncated };
 }
 

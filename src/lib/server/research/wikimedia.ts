@@ -49,12 +49,13 @@ export async function commonsPhoto(file: string): Promise<LicensedPhoto | null> 
   return photo;
 }
 
+const IMAGE_HOSTS = new Set(['upload.wikimedia.org', 'thumb.wikimedia.org']);
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp']);
 
-/** Image bytes from Wikimedia's upload host only, capped below the app's 10 MB photo limit. */
+/** Image bytes from Wikimedia's image hosts only, capped below the app's 10 MB photo limit. */
 export async function fetchCommonsImage(input: string): Promise<{ bytes: Uint8Array; contentType: string }> {
   const url = assertAllowedUrl(input);
-  if (url.hostname !== 'upload.wikimedia.org' || !url.pathname.startsWith('/wikipedia/commons/')) {
+  if (!IMAGE_HOSTS.has(url.hostname) || !url.pathname.startsWith('/wikipedia/commons/')) {
     throw new SourceError(url.hostname, 0, 'Only Wikimedia Commons images can be fetched');
   }
   const { bytes, contentType } = await sourceFetch(url, { headers: { Accept: 'image/*' }, maxBytes: 8_000_000, timeoutMs: 20_000 });

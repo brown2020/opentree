@@ -7,6 +7,7 @@ import { DuplicatePersonWarning } from '@/components/person/DuplicatePersonWarni
 import { PersonFormFields } from '@/components/person/PersonFormFields';
 import { personSchema, type PersonSchemaFormData } from '@/lib/utils/validation';
 import { findSimilarPersons } from '@/lib/utils/duplicatePerson';
+import { formatDateDisplay, formatGedcomDateValue, gedcomDateToJsDate, jsDateToGedcom, parseGedcomDate } from '@/lib/gedcom/date';
 import type { Person } from '@/lib/types';
 import { timestampToDate } from '@/lib/firebase/firestore';
 
@@ -17,6 +18,15 @@ interface PersonFormProps {
   onSubmit: (data: PersonSchemaFormData) => Promise<void>;
   onCancel: () => void;
   loading?: boolean;
+}
+
+/** The stored date as a person would type it. */
+function editableDate(date: Person['birthDate'] | undefined, text: string | null | undefined): string {
+  const parsed = parseGedcomDate(text);
+  // Rarer forms keep their GEDCOM spelling, because the friendly one would not read back the same.
+  if (parsed) return parsed.calendar || /^(phrase|interpreted|from|to)/.test(parsed.qualifier) ? formatGedcomDateValue(parsed) : formatDateDisplay(parsed);
+  const day = timestampToDate(date ?? null);
+  return day ? formatDateDisplay(parseGedcomDate(jsDateToGedcom(day))) : '';
 }
 
 export function PersonForm({
@@ -45,9 +55,9 @@ export function PersonForm({
       middleName: person?.middleName || '',
       maidenName: person?.maidenName || '',
       gender: person?.gender || 'unknown',
-      birthDate: person?.birthDate ? timestampToDate(person.birthDate) : null,
+      birthDateText: editableDate(person?.birthDate, person?.birthDateText),
       birthPlace: person?.birthPlace || '',
-      deathDate: person?.deathDate ? timestampToDate(person.deathDate) : null,
+      deathDateText: editableDate(person?.deathDate, person?.deathDateText),
       deathPlace: person?.deathPlace || '',
       isLiving: person?.isLiving ?? true,
       bio: person?.bio || '',
@@ -58,9 +68,10 @@ export function PersonForm({
   const isLiving = watch('isLiving');
 
   const handleFormSubmit = async (data: PersonSchemaFormData) => {
+    const dated = { ...data, birthDate: gedcomDateToJsDate(parseGedcomDate(data.birthDateText)), deathDate: gedcomDateToJsDate(parseGedcomDate(data.deathDateText)) };
     const payload = data.isLiving
-      ? { ...data, deathDate: null, deathPlace: '' }
-      : data;
+      ? { ...dated, deathDate: null, deathDateText: '', deathPlace: '' }
+      : dated;
 
     if (existingPersons.length > 0 && treeId) {
       const similar = findSimilarPersons(

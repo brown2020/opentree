@@ -5,12 +5,18 @@ import {
   deleteObject,
   listAll,
 } from 'firebase/storage';
-import { storage } from './config';
+import { storage, useEmulators } from './config';
 
 export interface UploadResult {
   url: string;
   storagePath: string;
 }
+
+/**
+ * The rules only accept production Storage URLs, so records made against the
+ * local emulator use the production form of the same object.
+ */
+const recordUrl = (url: string) => (useEmulators ? url.replace(/^https?:\/\/[^/]+/, 'https://firebasestorage.googleapis.com') : url);
 
 export async function uploadPhoto(
   userId: string,
@@ -24,7 +30,7 @@ export async function uploadPhoto(
   const storageRef = ref(storage, storagePath);
 
   await uploadBytes(storageRef, file);
-  const url = await getDownloadURL(storageRef);
+  const url = recordUrl(await getDownloadURL(storageRef));
 
   return { url, storagePath };
 }
@@ -41,7 +47,7 @@ export async function uploadDocument(
   const storageRef = ref(storage, storagePath);
 
   await uploadBytes(storageRef, file);
-  const url = await getDownloadURL(storageRef);
+  const url = recordUrl(await getDownloadURL(storageRef));
 
   return { url, storagePath };
 }

@@ -13,7 +13,7 @@ const firebaseConfig = {
 };
 
 /** Local development against `firebase emulators:start` (see README). */
-const useEmulators = process.env.NEXT_PUBLIC_FIREBASE_USE_EMULATORS === 'true';
+export const useEmulators = process.env.NEXT_PUBLIC_FIREBASE_USE_EMULATORS === 'true';
 
 /** Parse `host:port` from the emulator hub env, falling back to the default host and port. */
 function splitHostPort(value: string | undefined, fallbackHost: string, fallbackPort: number): [string, number] {

@@ -36,13 +36,15 @@ describe('layoutFan', () => {
     expect(fan.completeness.map((c) => [c.known, c.possible])).toEqual([[1, 1], [2, 2], [1, 4]]);
   });
 
-  it('splits each generation evenly across the sweep, father before mother', () => {
+  it('fills the whole sweep, father before mother, with more room for the better-known side', () => {
     const fan = layoutFan(index(GED), 'Me', 3);
     const dad = fan.wedges.find((w) => w.ahnentafel === 2)!;
     const mom = fan.wedges.find((w) => w.ahnentafel === 3)!;
     expect(dad.startAngle).toBeCloseTo(-FAN_SWEEP / 2);
     expect(dad.endAngle).toBeCloseTo(mom.startAngle);
     expect(mom.endAngle).toBeCloseTo(FAN_SWEEP / 2);
+    expect(dad.endAngle - dad.startAngle).toBeGreaterThan(mom.endAngle - mom.startAngle);
+    expect(mom.endAngle - mom.startAngle).toBeGreaterThan(FAN_SWEEP / 3);
     expect([dad.innerRadius, dad.outerRadius]).toEqual(ringRadii(1));
   });
 
@@ -69,6 +71,8 @@ describe('layoutFan', () => {
     const line = layoutFan(tree, 'P0', 19);
     expect(line.wedges).toHaveLength(37);
     expect(line.completeness[18].known).toBe(1);
+    const deepest = line.wedges.find((w) => w.ahnentafel === 2 ** 18)!;
+    expect((deepest.endAngle - deepest.startAngle) * deepest.innerRadius).toBeGreaterThan(20);
     expect(line.truncated).toBe(false);
     for (let i = 1; i < 19; i++) {
       const parents = tree.parents.get(`P${i - 1}`)!;

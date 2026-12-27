@@ -4,7 +4,6 @@ import { Controller, type Control, type FieldErrors, type UseFormRegister } from
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
-import { toLocalDateString } from '@/lib/utils/dateFormat';
 import type { PersonSchemaFormData } from '@/lib/utils/validation';
 import type { Person } from '@/lib/types';
 
@@ -80,26 +79,11 @@ export function PersonFormFields({
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <Controller
-          name="birthDate"
-          control={control}
-          render={({ field }) => (
-            <div>
-              <label htmlFor="PersonForm-field-1" className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-200">
-                Birth Date
-              </label>
-              <input id="PersonForm-field-1"
-                type="date"
-                value={field.value ? toLocalDateString(field.value) : ''}
-                onChange={(e) =>
-                  field.onChange(
-                    e.target.value ? new Date(e.target.value + 'T00:00:00') : null
-                  )
-                }
-                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-1 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
-              />
-            </div>
-          )}
+        <Input
+          label="Birth Date"
+          placeholder="1842, Mar 1842, or about 1842"
+          error={errors.birthDateText?.message}
+          {...register('birthDateText')}
         />
         <Input
           label="Birth Place"
@@ -110,27 +94,12 @@ export function PersonFormFields({
 
       {!isLiving && (
         <div className="grid gap-4 sm:grid-cols-2">
-          <Controller
-            name="deathDate"
-            control={control}
-            render={({ field }) => (
-              <div>
-                <label htmlFor="PersonForm-field-2" className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-200">
-                  Death Date
-                </label>
-                <input id="PersonForm-field-2"
-                  type="date"
-                  value={field.value ? toLocalDateString(field.value) : ''}
-                  onChange={(e) =>
-                    field.onChange(
-                      e.target.value ? new Date(e.target.value + 'T00:00:00') : null
-                    )
-                  }
-                  className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-1 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
-                />
-              </div>
-            )}
-          />
+          <Input
+          label="Death Date"
+          placeholder="1842, Mar 1842, or about 1842"
+          error={errors.deathDateText?.message}
+          {...register('deathDateText')}
+        />
           <Input
             label="Death Place"
             error={errors.deathPlace?.message}

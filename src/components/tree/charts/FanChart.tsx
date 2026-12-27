@@ -38,7 +38,7 @@ interface FanChartProps {
   layoutPicker: React.ReactNode;
 }
 
-const branches = ['#d4c7b5', '#bdd9b9', '#b6c9d4', '#d5bfbd'];
+const branches = ['#dcc39a', '#b3d1a4', '#a3c3d6', '#dfb1a6'];
 
 export function generationName(generation: number): string {
   if (generation === 1) return 'Parents';
@@ -71,13 +71,17 @@ function Label({ wedge: w, person, years }: { wedge: FanWedge; person?: Person; 
   const max = Math.floor(room / (size * 0.54));
   const showYears = years && (!radial || arc > size * 2.2);
   const level = w.generation <= 2 ? 'near' : size >= 10 ? 'middle' : size >= 5 ? 'far' : 'fine';
+  // Shown when the whole chart is in view: just a first name, large enough to read, where one fits.
+  const first = person?.firstName.split(' ')[0] ?? '';
+  const largest = w.generation <= 2 ? 30 : 25;
+  const shortSize = Math.min(largest, Math.max(19, room / (first.length * 0.58)));
+  const letters = Math.floor(room / (shortSize * 0.56));
+  const short = first && (radial ? arc : thickness) > shortSize * 1.25 && letters >= Math.min(5, first.length)
+    ? shorten(first, letters)
+    : null;
   return (
     <g transform={`translate(${x} ${y}) rotate(${rotate})`} data-level={level} className={styles.label}>
-      {person && level === 'near' && (
-        <text className={styles.short} fontSize={30} dy=".32em">
-          {shorten(person.firstName, Math.floor(room / 17))}
-        </text>
-      )}
+      {short && <text className={styles.short} fontSize={shortSize} dy=".32em">{short}</text>}
       <text className={styles.full} fontSize={size} dy={showYears ? '-.1em' : '.32em'}>
         {shorten(name, max)}
         {showYears && (
@@ -122,6 +126,7 @@ function Portrait({ person, years }: { person: Person; years: string }) {
   );
 }
 
+const PHONE_ZOOM = 0.3;
 const motion = (ms: number) => (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : ms);
 
 export function FanChart({
@@ -142,12 +147,14 @@ export function FanChart({
   const fan = useMemo(() => layoutFan(index, rootId, generations), [index, rootId, generations]);
 
   const fit = useCallback(
-    (animate: boolean) => {
+    (animate: boolean, whole = true) => {
       const el = svgRef.current;
       const zoom = zoomRef.current;
       if (!el || !zoom || !fan.radius) return;
       const { width, height } = el.getBoundingClientRect();
-      const { x, y, k } = fitFan(width, height, fan.radius);
+      let { x, y, k } = fitFan(width, height, fan.radius);
+      // On a phone the whole of a deep tree is unreadable, so open on the nearest generations instead.
+      if (!whole && width < 600 && k < PHONE_ZOOM) ({ x, y, k } = { x: width / 2, y: height * 0.64, k: PHONE_ZOOM });
       const transform = zoomIdentity.translate(x, y).scale(k);
       const svg = select(el).interrupt();
       if (animate) svg.transition().duration(motion(560)).call(zoom.transform, transform);
@@ -185,12 +192,12 @@ export function FanChart({
       saved.height === height
     ) {
       svg.call(zoom.transform, saved.transform);
-    } else fit(false);
+    } else fit(saved?.rootId === rootId && saved.generations === generations && saved.width === width, false);
     const observer = new ResizeObserver(() => {
       const size = el.getBoundingClientRect();
       if (size.width === width && size.height === height) return;
       ({ width, height } = size);
-      fit(false);
+      fit(false, false);
     });
     observer.observe(el);
     return () => {
@@ -250,11 +257,11 @@ export function FanChart({
           >
             <path d="m3 8 9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5" />
           </svg>
-          <span aria-hidden>{generations} gen. ⌄</span>
+          <span aria-hidden>{generations === MAX_FAN_GENERATIONS ? 'All' : `${generations} gen.`} ⌄</span>
           <select aria-label="Generations" value={generations} onChange={(e) => onGenerations(Number(e.target.value))}>
             {Array.from({ length: MAX_FAN_GENERATIONS - 1 }, (_, i) => (
               <option key={i} value={i + 2}>
-                {i + 2} generations
+                {i + 2 === MAX_FAN_GENERATIONS ? 'All generations' : `${i + 2} generations`}
               </option>
             ))}
           </select>

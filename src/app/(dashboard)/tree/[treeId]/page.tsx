@@ -16,6 +16,8 @@ import { TreePageHeader } from '@/components/tree/TreePageHeader';
 import { TreePageMain } from '@/components/tree/TreePageMain';
 import { TreePageModals } from '@/components/tree/TreePageModals';
 import { FanWorkspace } from '@/components/tree/charts/FanWorkspace';
+import { ResearchPanel } from '@/components/research/ResearchPanel';
+import { openResearch, useResearchStore } from '@/lib/research/session';
 import type { FanCamera } from '@/components/tree/charts/FanChart';
 import { MAX_FAN_GENERATIONS } from '@/lib/tree/fanChart';
 import { useTreePrivacy } from '@/lib/hooks/useTreePrivacy';
@@ -85,9 +87,23 @@ export default function TreePage() {
     setSelectedPersonId(null);
   }, [treeId, setSelectedPersonId]);
 
+  const panelOpen = useResearchStore((s) => s.panelOpen);
+  const setPanelOpen = useResearchStore((s) => s.setPanelOpen);
+  useEffect(() => () => setPanelOpen(false), [treeId, setPanelOpen]);
+
   const isOwner = tree?.userId === user?.uid;
   const canEdit =
     isOwner || members.some((m) => m.userId === user?.uid && m.accessLevel === 'editor');
+  const ownerId = tree?.userId;
+  const treeLoaded = !personsLoading && !relsLoading;
+  useEffect(() => {
+    if (!user || !ownerId || !canEdit || !treeLoaded) return;
+    void openResearch({ treeId, ownerId, userId: user.uid, displayName: user.displayName })
+      .then(() => {
+        if (['starting', 'running'].includes(useResearchStore.getState().views[treeId]?.phase)) setPanelOpen(true);
+      })
+      .catch(() => undefined);
+  }, [treeId, ownerId, user, canEdit, treeLoaded, setPanelOpen]);
   const effectiveRoot = rootPersonId || tree?.rootPersonId || null;
   const { getDisplayPersons, getLifespanLabel, canViewFullPerson } = useTreePrivacy(tree, members);
   const displayPersons = useMemo(
@@ -343,7 +359,7 @@ export default function TreePage() {
   };
 
   return (
-    <div className="flex h-full flex-col">
+    <div className={`flex h-full flex-col ${panelOpen ? 'lg:mr-[396px]' : ''}`}>
       {actionError && (
         <div role="alert" className={`flex items-center justify-between rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-400 ${
           viewMode === 'fan' ? 'fixed inset-x-4 top-28 z-50 mx-auto max-w-lg' : 'mb-4'
@@ -377,6 +393,18 @@ export default function TreePage() {
           <TreePageHeader ctx={treePageCtx} />
           <TreePageMain ctx={treePageCtx} />
         </>
+      )}
+      {canEdit && user && (
+        <ResearchPanel
+          tree={tree}
+          user={user}
+          index={familyIndex}
+          persons={displayPersons}
+          homeId={homeId}
+          getLifespanLabel={getLifespanLabel}
+          onShowPerson={(id) => { setSelectedPersonId(null); setRootPersonId(id); }}
+          onAddPerson={() => setAddModalOpen(true)}
+        />
       )}
       <TreePageModals ctx={treePageCtx} />
     </div>
