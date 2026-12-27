@@ -93,8 +93,8 @@ const EARLIEST_YEAR = 800;
 const DUTCH_PLACE = /\b(netherlands|nederland|holland|the hague|belgi(um|ë|e)|flanders|vlaanderen|gelderland|utrecht|friesland|fryslân|groningen|drenthe|overijssel|flevoland|zeeland|noord-brabant|limburg|amsterdam|rotterdam|'s-gravenhage|antwerp(en)?|leiden|haarlem|zwolle|arnhem|nijmegen|eindhoven|tilburg|breda|middelburg|leeuwarden|assen|dordrecht|delft|gouda|alkmaar)\b/i;
 const DUTCH_NAME = /^(van|van der|van den|van de|de|den|der|ter|ten|te)\s/i;
 
-const parentRelId = (parentId: string, childId: string) => `r-p-${parentId}-${childId}`.slice(0, 400);
-const spouseRelId = (a: string, b: string) => `r-s-${[a, b].sort().join('-')}`.slice(0, 400);
+export const parentRelId = (parentId: string, childId: string) => `r-p-${parentId}-${childId}`.slice(0, 400);
+export const spouseRelId = (a: string, b: string) => `r-s-${[a, b].sort().join('-')}`.slice(0, 400);
 
 export function createEngine({ io, state, userId, familySearch, onChange }: EngineOptions): Engine {
   const cache = new Map<ExternalId, ExternalPerson | null>();

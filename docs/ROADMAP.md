@@ -6,7 +6,7 @@
 
 Ancestry and MyHeritage win on **record collections** (billions of indexed records, hints from them, DNA). OpenTree will not out-index them. It can beat them on:
 
-0. **Doing the research.** The incumbents show hints to accept one at a time. OpenTree climbs the tree itself from public sources, saves what is well supported with the reason, and holds only the doubtful matches. See [RESEARCH.md](RESEARCH.md).
+0. **Doing the research.** The incumbents show hints to accept one at a time. OpenTree's AI researcher reads the web, books, and documents itself, has a second model challenge each find, saves what is well supported with the quoted source, and keeps leads apart. A free search does the same from open databases. See [AI_RESEARCHER.md](AI_RESEARCHER.md) and [RESEARCH.md](RESEARCH.md).
 1. **Trust.** Every fact graded by the evidence behind it. Other people's trees are never treated as evidence, which matters because copied tree errors are the main data-quality problem on both incumbents.
 2. **Owning the data.** Free, open source, and a lossless GEDCOM round trip plus a media ZIP. No paywall on any feature. Ancestry charges for Pro Tools (Tree Checker, Tree Mapper, charts) and MyHeritage charges for Tree Consistency Checker and Theory of Family Relativity.
 3. **Explanations, not black boxes.** A relationship shown as the actual chain of people, a life story where every sentence cites its source, and data-quality suggestions that say why.
@@ -54,7 +54,7 @@ All of these read the privacy-redacted people list. Viewers and public guests th
 3. **Manual source and citation editor**, with an evidence grade preview. Milestone 10 in `spec.md` is still partial.
 4. ✅ **Map view** (done on `dev`, December 2026): offline gazetteer, animated journeys, per-person map. No map service sees the family's places.
 5. **Assisted merge** for duplicate pairs the user confirms. Preview the merged person, move relationships and media, and keep an undo log. Never automatic (Milestone 9).
-6. ✅ **Automatic research** (done on `dev`, December 2026): see `RESEARCH.md`. **Next, in order:** FamilySearch approval and a live check on its test system, which would cover far more families than any other step; then more national archives with open APIs.
+6. ✅ **Automatic research** (done on `dev`, December 2026): the free search in `RESEARCH.md` and the autonomous **AI researcher** in `AI_RESEARCHER.md`. **Next, in order:** FamilySearch approval and a live check on its test system, which would cover far more families than any other step; then more national archives with open APIs.
 7. **Real-time collaboration.** `onSnapshot` listeners (Milestone 8), comments on people and facts, and notifications for collaborators.
 8. **Server-side living-person redaction** for public trees. Today the public person document still exposes name, gender, and isLiving through the Firestore API.
 9. **Faster first load on large trees.** A per-tree summary document (or chunked person bundles) to avoid about 6,000 reads on every visit to a 3,000-person tree; cache in IndexedDB for offline viewing.

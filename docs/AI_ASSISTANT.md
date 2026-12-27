@@ -1,5 +1,7 @@
 # AI research assistant
 
+This is the question-and-answer assistant on each person page. The autonomous researcher is described in [AI_RESEARCHER.md](AI_RESEARCHER.md); both share the keys and the monthly budget below.
+
 The assistant lives on each person page under **AI assistant** (owners and editors only). It has three modes:
 
 - **Ask a question.** Answers come only from the person's and their close family's facts, notes, and sources. Every claim cites fact IDs (`F3`), and the cited evidence is shown with its evidence grade.

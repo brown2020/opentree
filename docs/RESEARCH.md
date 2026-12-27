@@ -1,6 +1,8 @@
-# Family research
+# Family research: the free search
 
-Press **Grow my tree** (or sketch a family from the dashboard) and OpenTree looks for relatives in public sources, saves what is well supported, and asks about the rest.
+This page covers the **free search**, which uses open databases and no AI. The AI researcher, which reads the web, books, and documents, is described in [AI_RESEARCHER.md](AI_RESEARCHER.md).
+
+Press **Grow my tree** and choose **Free search** (or sketch a family from the dashboard) and OpenTree looks for relatives in public sources, saves what is well supported, and asks about the rest.
 
 ## What it does
 
@@ -16,7 +18,7 @@ Every person, fact, and family link keeps its source, a link to it, and a senten
 
 - The engine runs in the browser (`src/lib/research/engine.ts`) and writes with the user's own permissions, so the deployed Firestore and Storage rules apply unchanged. No rules or index changes are needed.
 - Each step is one transaction of at most ten writes that includes its own journal entry in `trees/{treeId}/activity` (`type: 'research'`). A step is either fully saved, with its journal entry, or not at all.
-- After a reload or a visit elsewhere, the run continues from the journal. Research pauses while OpenTree is closed.
+- After a reload or a visit elsewhere, the run continues from the journal. The free search pauses while OpenTree is closed.
 - **Undo** removes what a run added. People you have since edited, linked, or added media to are kept. Values are only ever filled in when they were empty, so your own entries are never overwritten.
 - Only the owner and editors can research a tree.
 
@@ -58,7 +60,7 @@ Users then sign in to FamilySearch themselves (OAuth with PKCE). The token stays
 
 `src/app/api/research/` proxies the sources because several of them do not allow browser requests, and so that limits apply in one place. Every route needs a signed-in, verified user and is rate limited. Requests go only to the hosts listed in `src/lib/server/research/http.ts`, over HTTPS, without following redirects, with size and time limits. No route accepts a URL.
 
-No AI is used in research, so it costs no credits and does not touch the AI budget.
+The free search uses no AI, so it costs no credits and does not touch the AI budget.
 
 ## Map and passenger data
 

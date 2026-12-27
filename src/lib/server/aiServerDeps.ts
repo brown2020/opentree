@@ -23,7 +23,7 @@ export function firestoreUsageStore(db: Firestore = adminDb()): UsageStore {
     return { month, user: month.collection('users').doc(uid) };
   };
   return {
-    async reserve({ uid, requestId, maxCostUsd, capUsd, now }) {
+    async reserve({ uid, requestId, maxCostUsd, capUsd, now, background }) {
       const r = refs(uid, now);
       return db.runTransaction(async (tx) => {
         const [m, u] = await Promise.all([tx.get(r.month), tx.get(r.user)]);
@@ -34,6 +34,7 @@ export function firestoreUsageStore(db: Firestore = adminDb()): UsageStore {
           maxCostUsd,
           capUsd,
           now,
+          background,
         });
         if (result.ok) {
           tx.set(r.month, { ...result.month, capUsd, updatedAt: now });

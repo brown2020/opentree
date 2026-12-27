@@ -5,6 +5,7 @@ import type { CreditStore } from '@/lib/credits/payments';
 import type { CreditedMode } from '@/lib/credits/config';
 import { buildAiContext, type AiContext, type AiContextInput } from './context';
 import { estimateCostUsd, estimateTokens, type ReserveResult } from './budget';
+import { reportedCost } from '@/lib/researcher/meter';
 import { checkGrounding, filterCitations } from './grounding';
 import {
   askSchema,
@@ -27,7 +28,7 @@ export const assistantRequestSchema = z.object({
 export type AssistantRequest = z.infer<typeof assistantRequestSchema>;
 
 export interface UsageStore {
-  reserve(input: { uid: string; requestId: string; maxCostUsd: number; capUsd: number; now: number }): Promise<ReserveResult>;
+  reserve(input: { uid: string; requestId: string; maxCostUsd: number; capUsd: number; now: number; background?: boolean }): Promise<ReserveResult>;
   settle(input: { uid: string; requestId: string; costUsd: number; inputTokens: number; outputTokens: number; now: number }): Promise<{ monthSpentUsd: number }>;
   monthSpent(now: number): Promise<number>;
 }
@@ -191,12 +192,6 @@ export async function runAssistant(authorization: string | null, rawBody: unknow
     await refundCredits();
     return mapError(error);
   }
-}
-
-function reportedCost(metadata: unknown): number | null {
-  const raw = (metadata as { gateway?: { cost?: unknown } } | undefined)?.gateway?.cost;
-  const n = typeof raw === 'string' ? Number.parseFloat(raw) : typeof raw === 'number' ? raw : NaN;
-  return Number.isFinite(n) && n >= 0 ? n : null;
 }
 
 function isTimeout(error: unknown): boolean {

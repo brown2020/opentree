@@ -18,7 +18,9 @@ const CONFIG = {
   "env": {
     "NEXT_PUBLIC_FIREBASE_USE_EMULATORS": "true",
     "GCLOUD_PROJECT": "demo-opentree",
-    "FIREBASE_PROJECT_ID": "demo-opentree"
+    "FIREBASE_PROJECT_ID": "demo-opentree",
+    "FIREBASE_ADMIN_PROJECT_ID": "demo-opentree",
+    "AI_FAKE_MODEL": "1"
   },
   "playwrightArgs": []
 };

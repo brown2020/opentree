@@ -68,8 +68,10 @@ export function reserve(input: {
   maxCostUsd: number;
   capUsd: number;
   now: number;
+  /** Work the server does for a run the user already paid for: held against the month, not counted as a request. */
+  background?: boolean;
 }): ReserveResult {
-  const { month, user, requestId, maxCostUsd, capUsd, now } = input;
+  const { month, user, requestId, maxCostUsd, capUsd, now, background } = input;
   const reservations = liveReservations(month, now);
   const committed = month.costUsd + Object.values(reservations).reduce((s, r) => s + r.usd, 0);
   if (committed + maxCostUsd > capUsd) {
@@ -79,6 +81,9 @@ export function reserve(input: {
       message: `This month's AI budget of $${capUsd.toFixed(2)} has been reached. The assistant will be available again next month.`,
     };
   }
+
+  const held = { ...month, reservations: { ...reservations, [requestId]: { usd: maxCostUsd, at: now } } };
+  if (background) return { ok: true, month: held, user };
 
   const today = new Date(now).toISOString().slice(0, 10);
   const inWindow = now - user.minuteStart < 60_000;
@@ -98,7 +103,7 @@ export function reserve(input: {
 
   return {
     ok: true,
-    month: { ...month, reservations: { ...reservations, [requestId]: { usd: maxCostUsd, at: now } } },
+    month: held,
     user: {
       ...user,
       minuteStart: inWindow ? user.minuteStart : now,

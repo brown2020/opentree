@@ -16,6 +16,13 @@ const PRICES: Record<string, { input: number; output: number }> = {
   'anthropic/claude-haiku-4.5': { input: 0.000001, output: 0.000005 },
   'openai/gpt-5.4-mini': { input: 0.00000075, output: 0.0000045 },
   'openai/gpt-5-mini': { input: 0.00000025, output: 0.000002 },
+  'anthropic/claude-sonnet-5.6': { input: 0.000002, output: 0.00001 },
+  'anthropic/claude-opus-5.6': { input: 0.000004, output: 0.00002 },
+  'openai/gpt-6.1-terra': { input: 0.000001, output: 0.000005 },
+  'openai/gpt-6-luna': { input: 0.0000001, output: 0.0000005 },
+  'openai/gpt-6.2-sol': { input: 0.000002, output: 0.00001 },
+  'spacexai/grok-4.7': { input: 0.000002, output: 0.000006 },
+  'google/gemini-3.8-flash': { input: 0.00000075, output: 0.00000375 },
   'google/gemini-3.6-flash': { input: 0.00000075, output: 0.00000375 },
 };
 const FALLBACK_PRICE = { input: 0.000005, output: 0.000025 };

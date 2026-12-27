@@ -1,6 +1,6 @@
 # AI credits and Stripe payments
 
-The AI research assistant uses credits. Everyone starts with free credits and can buy more with Stripe. Everything else in OpenTree stays free.
+The AI research assistant and the AI researcher use credits. Everyone starts with free credits and can buy more with Stripe. Everything else in OpenTree stays free.
 
 The design copies **BotMuseum** (`brown2020/botmuseumai`) as closely as fits OpenTree:
 
@@ -44,6 +44,7 @@ These are BotMuseum's tiers, except Top-Up: BotMuseum gives 1,500 credits for $1
   | Polish life story | 20 | `AI_CREDITS_STORY` |
 
   At about 1¢ per credit, that is roughly 2–4× the model cost of a request.
+- **AI researcher:** the user chooses 150, 500, or 1,000 credits per run. They are taken when it starts, and what was not used is given back when it ends (once, through the same ledger entry). One dollar of AI cost is 200 credits (`AI_RESEARCH_CREDITS_PER_USD`).
 - Credits are taken before the model is called and **refunded automatically** if the request fails or the monthly AI cap blocks it (once per request, guarded by a ledger entry).
 - The **$20/month app-wide AI cap** and the **per-user rate limits** (5 per minute, 60 per day) still apply as a safety net. Buying credits does not raise the cap.
 

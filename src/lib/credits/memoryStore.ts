@@ -26,6 +26,14 @@ export function memoryCreditStore(freeCredits = 1000) {
       balances.set(uid, bal(uid) + entry.amount);
       return true;
     },
+    async settleDebit(uid, key, used) {
+      const entry = ledger.get(`${uid}:${key}`);
+      if (!entry || entry.refunded) return 0;
+      entry.refunded = true;
+      const back = Math.max(0, entry.amount - Math.max(0, Math.ceil(used)));
+      balances.set(uid, bal(uid) + back);
+      return back;
+    },
     async grantPayment(payment, source) {
       const existing = globalPayments.get(payment.paymentIntentId);
       if (existing) {

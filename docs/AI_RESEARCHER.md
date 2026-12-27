@@ -1,0 +1,69 @@
+# AI researcher
+
+Press **Grow my tree** and choose **AI researcher**. A strong model works through the family one ancestor at a time: it searches the web, opens pages and old books, reads scanned documents, and proposes what it finds. A second model from a different maker then checks every proposal against the source before anything is saved. It needs no FamilySearch access.
+
+## What happens in a run
+
+1. **Pick who to research.** Deceased people nearest the chosen person come first. Three are researched at a time, and everyone found joins the list.
+2. **Research one person.** The model gets what the tree says about them, name variants (spellings, translations, Americanized forms), and the archives that suit their country and period. Its tools: web search, the open sources in [RESEARCH.md](RESEARCH.md), open a page, search inside a long book, and read a scan.
+3. **Propose.** A proposal must quote the source word for word. Code checks that the quote is really on the page, that it names the person, that each date and place appears in the source, that the ages are possible, and that nobody could be living.
+4. **Challenge.** The checking model sees the source text, not the researcher's reasoning as fact, and has to look for what is wrong with the link.
+5. **Decide.**
+
+| Result | What happens |
+|---|---|
+| Supported by the source, and nothing conflicts | Saved to the tree with the quote, the link, and the reason |
+| Likely, or only another family tree or a search excerpt says so, or it conflicts with a date in the tree | **Probable** lead, outside the tree |
+| Doubtful, or the tree already has a different parent | **Possible** lead, outside the tree |
+| Contradicted, or the quote is not in the source | Dropped |
+
+A lead joins the tree only when a family member presses **Add to the tree**. A dismissed lead is not offered again, and a person you delete is not added back. When a person yields nothing, they get a second attempt with a different idea, and the other branches carry on. **Undo** removes what a run added and keeps anything you have edited since.
+
+## After the page closes
+
+On Vercel, each run is a message on the `ai-research` queue ([Vercel Queues](https://vercel.com/docs/queues), in public beta). A worker holds the run for up to about four minutes, saves its place, and hands over to the next one, so a run needs no open page. If a worker dies, the message is delivered again, and people already saved are not added twice.
+
+If the queue cannot be reached, the run moves on one slice at a time and an open tree page wakes it when it has been quiet for 100 seconds. In that case it does pause while nobody has the tree open. With `npm run dev`, the server process does the work.
+
+## Cost controls
+
+- **Per run.** The user picks 150, 500, or 1,000 credits before starting. They are taken up front, and what is not used comes back at the end. A run cannot go past them: each person's worst-case cost is set aside before work on them begins.
+- **Per month.** The $20 site-wide AI budget in [AI_ASSISTANT.md](AI_ASSISTANT.md) also covers research. A run that reaches it stops and says so. The largest run may use $5, so $20 covers about four of those a month.
+- **Rate.** One dollar of AI cost is 200 credits (`AI_RESEARCH_CREDITS_PER_USD`).
+- One run per tree at a time. **Stop** ends it after the current step.
+
+## Safety
+
+- **Living people** are left out of everything a model sees, and are never added. People with an unknown death and a possibly recent birth count as living.
+- **FamilySearch data** is left out too: its terms do not allow it to be given to an AI without written permission. People who came from FamilySearch are skipped.
+- **Pages are treated as untrusted.** Text a reader could not see is removed, page text is marked as source material rather than instructions, and the model can only open addresses that came up in a search or on a page it read. Whatever a page says, code decides what is saved.
+- **Only public internet addresses** are opened, checked on the address actually connected to and again on each redirect (`src/lib/server/researcher/safeFetch.ts`). Size, time, and file types are limited.
+- **Site rules are respected.** `robots.txt` is followed. Sites that need an account, charge for access, or do not allow automated reading (Ancestry, MyHeritage, FamilySearch, Find a Grave, Newspapers.com, and others) are never opened.
+- Only the owner and editors can start, stop, or undo research. This is checked again before each save.
+
+## Setup
+
+It uses the same `AI_GATEWAY_API_KEY` and Firebase Admin variables as the assistant. Optional:
+
+| Name | Default |
+|---|---|
+| `AI_RESEARCHER_MODEL` | `anthropic/claude-sonnet-5.6` |
+| `AI_RESEARCH_CHECK_MODEL` | `openai/gpt-6.1-terra` |
+| `AI_DOCUMENT_MODEL` | `google/gemini-3.8-flash` |
+| `AI_SEARCH_MODEL` | `openai/gpt-6-luna` |
+| `AI_RESEARCH_CREDITS_PER_USD` | `200` |
+
+Web search is AI Gateway's Parallel search in its fast mode, which Vercel lists as free through January 31, 2027 and at $5 per 1,000 searches after that. No Firestore rule or index changes are needed: private run state is in `aiResearch/{runId}`, which clients cannot read, and everything the family sees is in `trees/{treeId}/activity`.
+
+## Code
+
+| Path | What it holds |
+|---|---|
+| `src/lib/researcher/` | The run loop, researcher and checker prompts, proposal checks, name variants, archive guide, client session |
+| `src/lib/server/researcher/` | Safe page reading, real tools, run storage, worker, scripted stand-in |
+| `src/app/api/ai/researcher`, `src/app/api/queues/ai-research` | The app's route, and the queue's |
+| `src/components/researcher/` | The panel |
+
+## Testing
+
+`npm test` covers the checks, the run loop, page safety, and prompt privacy with invented families. With `AI_FAKE_MODEL=1` (ignored in production) the panel runs a scripted model over made-up sources and says so; `tests/e2e/researcher-local.spec.ts` uses it for a full run on the emulators.

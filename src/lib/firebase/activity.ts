@@ -63,6 +63,8 @@ export async function logTreeActivity(
   }
 }
 
+const JOURNAL_TYPES = new Set(['research', 'ai-research', 'ai-research-run']);
+
 /**
  * Get recent activity for a tree.
  */
@@ -77,7 +79,7 @@ export async function getTreeActivity(
   );
   const snapshot = await getDocs(q);
   // Research journal entries share this collection but sort last and are not activity.
-  return snapshot.docs.filter((d) => d.data().type !== 'research').map((d) => ({ id: d.id, ...d.data() }) as Activity);
+  return snapshot.docs.filter((d) => !JOURNAL_TYPES.has(d.data().type)).map((d) => ({ id: d.id, ...d.data() }) as Activity);
 }
 
 /**

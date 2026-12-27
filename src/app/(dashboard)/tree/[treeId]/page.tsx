@@ -18,6 +18,8 @@ import { TreePageModals } from '@/components/tree/TreePageModals';
 import { FanWorkspace } from '@/components/tree/charts/FanWorkspace';
 import { ResearchPanel } from '@/components/research/ResearchPanel';
 import { openResearch, startResearch, useResearchStore } from '@/lib/research/session';
+import { isActive } from '@/lib/researcher/journal';
+import { openResearcher, useResearcherStore } from '@/lib/researcher/session';
 import type { FanCamera } from '@/components/tree/charts/FanChart';
 import { MAX_FAN_GENERATIONS } from '@/lib/tree/fanChart';
 import { useTreePrivacy } from '@/lib/hooks/useTreePrivacy';
@@ -117,6 +119,7 @@ export default function TreePage() {
   }, [canEdit, treeLoaded]);
   useEffect(() => {
     if (!user || !ownerId || !canEdit || !treeLoaded) return;
+    openResearcher({ treeId, ownerId, userId: user.uid });
     void openResearch({ treeId, ownerId, userId: user.uid, displayName: user.displayName })
       .then(() => {
         const phase = useResearchStore.getState().views[treeId]?.phase;
@@ -129,6 +132,8 @@ export default function TreePage() {
       })
       .catch(() => undefined);
   }, [treeId, ownerId, user, canEdit, treeLoaded, setPanelOpen]);
+  const aiWorking = useResearcherStore((s) => isActive(s.views[treeId]?.data?.view));
+  useEffect(() => { if (aiWorking) setPanelOpen(true); }, [aiWorking, setPanelOpen]);
   const effectiveRoot = rootPersonId || tree?.rootPersonId || null;
   const { getDisplayPersons, getLifespanLabel, canViewFullPerson } = useTreePrivacy(tree, members);
   const displayPersons = useMemo(

@@ -8,14 +8,14 @@ import { db } from '@/lib/firebase/config';
 import { GENEALOGY_DOC_ID, stripUndefined } from '@/lib/firebase/genealogy';
 import { RESTRICTED_PROFILE_ID, toPerson } from '@/lib/firebase/personRecords';
 import { deleteFile, uploadPhoto } from '@/lib/firebase/storage';
-import { gedcomDateToJsDate, parseGedcomDate } from '@/lib/gedcom/date';
 import { useTreeStore } from '@/lib/stores/treeStore';
 import type { Person, Relationship } from '@/lib/types';
-import { EMPTY_GENEALOGY, type PersonGenealogy } from '@/lib/types/genealogy';
+import { EMPTY_GENEALOGY } from '@/lib/types/genealogy';
 import { SOURCES, type PersonDraft } from './drafts';
 import { LookupError, type RelationshipDraft, type ResearchIO, type StepWrite } from './engine';
 import { planFill, planUnfill, type ProfileValues } from './fill';
 import { fingerprint, foldJournal, type FilledPerson, type JournalEntry, type ResearchState, type RunState } from './journal';
+import { createRecords, genealogyValues, journalDocId, profileValues, publicData, type JournalKind } from './treeRecords';
 import type { LicensedPhoto } from './types';
 
 const treeDoc = (treeId: string, ...path: string[]) => doc(db, 'trees', treeId, ...path);
@@ -23,9 +23,6 @@ const personRef = (treeId: string, id: string) => treeDoc(treeId, 'persons', id)
 const profileRef = (treeId: string, id: string) => treeDoc(treeId, 'persons', id, 'restricted', RESTRICTED_PROFILE_ID);
 const genealogyDoc = (treeId: string, id: string) => treeDoc(treeId, 'persons', id, 'restricted', GENEALOGY_DOC_ID);
 const relRef = (treeId: string, id: string) => treeDoc(treeId, 'relationships', id);
-
-/** Journal entries carry this timestamp so they sort below every real activity. */
-const JOURNAL_TIME = Timestamp.fromMillis(0);
 
 const RETRYABLE = new Set(['unavailable', 'deadline-exceeded', 'resource-exhausted', 'aborted', 'internal']);
 const codeOf = (error: unknown) => (typeof error === 'object' && error !== null && 'code' in error ? String((error as { code: unknown }).code) : '');
@@ -47,49 +44,9 @@ export async function loadResearch(treeId: string): Promise<ResearchState> {
   return foldJournal(snapshot.docs.map((d) => d.data() as unknown as JournalEntry));
 }
 
-const toDate = (value: unknown): Date | null => (value instanceof Timestamp ? value.toDate() : null);
-const toText = (value: unknown): string | null => (typeof value === 'string' && value ? value : null);
-
-function profileValues(snap: DocumentSnapshot): ProfileValues {
-  const data = snap.data() ?? {};
-  return {
-    birthDate: toDate(data.birthDate), birthDateText: toText(data.birthDateText), birthPlace: toText(data.birthPlace),
-    deathDate: toDate(data.deathDate), deathDateText: toText(data.deathDateText), deathPlace: toText(data.deathPlace),
-    bio: toText(data.bio), profilePhotoUrl: toText(data.profilePhotoUrl),
-    places: Array.isArray(data.places) ? data.places.filter((p): p is string => typeof p === 'string') : [],
-  };
-}
-
-const genealogyValues = (snap: DocumentSnapshot): PersonGenealogy => ({ ...EMPTY_GENEALOGY, ...(snap.data() as Partial<PersonGenealogy> | undefined) });
-
-function toProfileWrite(values: Partial<ProfileValues>): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v instanceof Date ? Timestamp.fromDate(v) : v]));
-}
-
-const publicData = (p: PersonDraft) => ({ firstName: p.firstName, lastName: p.lastName, gender: p.gender, isLiving: false });
-const dateOf = (text: string | undefined) => {
-  const date = gedcomDateToJsDate(parseGedcomDate(text));
-  return date ? Timestamp.fromDate(date) : null;
-};
-const profileData = (treeId: string, p: PersonDraft) => ({
-  treeId, middleName: null, maidenName: null,
-  birthDate: dateOf(p.birthDateText), birthDateText: p.birthDateText ?? null, birthPlace: p.birthPlace ?? null,
-  deathDate: dateOf(p.deathDateText), deathDateText: p.deathDateText ?? null, deathPlace: p.deathPlace ?? null,
-  bio: p.bio ?? null, profilePhotoUrl: null, places: p.places, altNames: p.altNames,
-});
-const relData = (r: RelationshipDraft) => ({
-  type: r.type, person1Id: r.person1Id, person2Id: r.person2Id,
-  ...(r.pedigree ? { pedigree: r.pedigree } : {}),
-  marriageDate: dateOf(r.marriageDateText), divorceDate: null,
-  marriageDateText: r.marriageDateText ?? null, marriagePlace: r.marriagePlace ?? null,
-  citations: stripUndefined(r.citations), notes: r.notes,
-});
-
-function journalData(entry: JournalEntry, userId: string): Record<string, unknown> {
-  const { feed, k } = entry;
-  const description = (feed?.[0]?.text ?? (k === 'start' ? 'Research started' : 'Research step')).slice(0, 500);
-  return { ...stripUndefined(entry), type: 'research', description, userId, userDisplayName: null, personId: null, timestamp: JOURNAL_TIME, at: serverTimestamp() };
-}
+const { toProfileWrite, profileData, relData, journalData } = createRecords(Timestamp);
+const valuesOf = (snap: DocumentSnapshot) => profileValues(snap.data());
+const genealogyOf = (snap: DocumentSnapshot) => genealogyValues(snap.data());
 
 export interface ResearchContext { treeId: string; ownerId: string; userId: string }
 
@@ -120,12 +77,12 @@ export function createTreeCopy({ treeId, userId }: ResearchContext, initial: Tre
 }
 export type TreeCopyHandle = ReturnType<typeof createTreeCopy>;
 
-export function createFirestoreIO(ctx: ResearchContext, tree: TreeCopyHandle): ResearchIO {
+export function createFirestoreIO(ctx: ResearchContext, tree: TreeCopyHandle, kind: JournalKind = 'research'): ResearchIO {
   const { treeId, ownerId, userId } = ctx;
 
   async function commitOnce(step: StepWrite) {
     return runTransaction(db, async (tx) => {
-      const journalRef = treeDoc(treeId, 'activity', `research-${step.entry.runId}-${step.entry.seq}`);
+      const journalRef = treeDoc(treeId, 'activity', journalDocId(kind, step.entry.runId, step.entry.seq));
       const fillIds = step.fill.map((f) => f.personId);
       const [journal, required, people, rels, profiles, genealogies] = await Promise.all([
         tx.get(journalRef),
@@ -152,8 +109,8 @@ export function createFirestoreIO(ctx: ResearchContext, tree: TreeCopyHandle): R
       }
       for (const r of relate) tx.set(relRef(treeId, r.id), { ...relData(r), createdAt: stamp });
       step.fill.forEach((f, i) => {
-        const before = profileValues(profiles[i]);
-        const result = planFill(f.personId, before, genealogyValues(genealogies[i]), f.draft, f.photo?.url);
+        const before = valuesOf(profiles[i]);
+        const result = planFill(f.personId, before, genealogyOf(genealogies[i]), f.draft, f.photo?.url);
         if (Object.keys(result.profile).length > 0) {
           tx.set(profileRef(treeId, f.personId), { ...toProfileWrite(result.profile), treeId, updatedAt: stamp }, { merge: true });
           filledProfiles.set(f.personId, result.profile);
@@ -175,7 +132,7 @@ export function createFirestoreIO(ctx: ResearchContext, tree: TreeCopyHandle): R
         rels: step.entry.rels?.filter((id) => relIds.has(id)),
         fills: fills.filter((f) => Object.keys(f.set).length > 0 || f.facts.length > 0 || f.citations.length > 0),
       };
-      tx.set(journalRef, journalData(entry, userId));
+      tx.set(journalRef, journalData(entry, userId, serverTimestamp(), kind));
       return { entry, replayed: false, create, relate, profiles: filledProfiles };
     });
   }
@@ -259,7 +216,7 @@ export interface UndoResult { removed: number; kept: string[] }
  * Take back everything a run did. People the user has edited, added to, or
  * linked to someone new since then are kept, along with their links.
  */
-export async function undoRun(ctx: ResearchContext, run: RunState, tree: TreeCopyHandle, onProgress: (done: number, total: number) => void): Promise<UndoResult> {
+export async function undoRun(ctx: ResearchContext, run: RunState, tree: TreeCopyHandle, onProgress: (done: number, total: number) => void, kind: JournalKind = 'research'): Promise<UndoResult> {
   const { treeId, userId } = ctx;
   const { relationships } = tree.get();
   const ourRels = new Set(run.rels);
@@ -293,7 +250,7 @@ export async function undoRun(ctx: ResearchContext, run: RunState, tree: TreeCop
     if (!removed.has(filled.id) && !keep.has(filled.id)) {
       await withRetry(() => runTransaction(db, async (tx) => {
         const [profile, genealogy] = await Promise.all([tx.get(profileRef(treeId, filled.id)), tx.get(genealogyDoc(treeId, filled.id))]);
-        const plan = planUnfill(profileValues(profile), genealogy.exists() ? genealogyValues(genealogy) : null, filled);
+        const plan = planUnfill(valuesOf(profile), genealogy.exists() ? genealogyOf(genealogy) : null, filled);
         if (profile.exists() && Object.keys(plan.profile).length > 0) tx.set(profileRef(treeId, filled.id), { ...toProfileWrite(plan.profile), updatedAt: serverTimestamp() }, { merge: true });
         if (plan.genealogy) tx.set(genealogyDoc(treeId, filled.id), { ...stripUndefined(plan.genealogy), updatedAt: serverTimestamp() });
       }));
@@ -321,7 +278,7 @@ export async function undoRun(ctx: ResearchContext, run: RunState, tree: TreeCop
   });
 
   const entry: JournalEntry = { k: 'undone', runId: run.runId, seq: Math.max(Date.now(), (run.feed.at(-1)?.at ?? 0) + 1), userId };
-  await withRetry(() => setDoc(treeDoc(treeId, 'activity', `research-${run.runId}-undone`), journalData(entry, userId)));
+  await withRetry(() => setDoc(treeDoc(treeId, 'activity', journalDocId(kind, run.runId, 'undone')), journalData(entry, userId, serverTimestamp(), kind)));
 
   const dropped = new Set(dropRels.map((r) => r.id));
   const touched = run.fills.filter((f) => !removed.has(f.id) && !keep.has(f.id)).map((f) => f.id);

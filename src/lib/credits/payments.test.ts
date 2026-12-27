@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { calculateCredits, CREDIT_PACKS, getCreditSettings, isAllowedAmount } from './config';
+import { memoryCreditStore } from './memoryStore';
 import { PaymentValidationError, resolvePaymentIntentId, verifyPaymentIntent, type PaymentIntentLike } from './payments';
 
 const intent = (over: Partial<PaymentIntentLike> = {}): PaymentIntentLike => ({
@@ -51,5 +52,19 @@ describe('verifyPaymentIntent', () => {
     expect(code(() => verifyPaymentIntent(intent({ currency: 'eur' }), 'u1'))).toBe('bad_amount');
     expect(code(() => verifyPaymentIntent(intent({ amount: 1, amount_received: 1 }), 'u1'))).toBe('bad_amount');
     expect(code(() => verifyPaymentIntent(intent({ amount_received: 500 }), 'u1'))).toBe('bad_amount');
+  });
+});
+
+describe('settling a debit', () => {
+  it('gives back what was not used, once, and never more than was taken', async () => {
+    const store = memoryCreditStore(1000);
+    await store.debit('u1', 500, 'run-1');
+    expect(await store.settleDebit('u1', 'run-1', 120)).toBe(380);
+    expect(await store.settleDebit('u1', 'run-1', 0)).toBe(0);
+    expect(await store.balance('u1')).toBe(880);
+    await store.debit('u1', 100, 'run-2');
+    expect(await store.settleDebit('u1', 'run-2', 900)).toBe(0);
+    expect(await store.settleDebit('u1', 'never-taken', 0)).toBe(0);
+    expect(await store.balance('u1')).toBe(780);
   });
 });

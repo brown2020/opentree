@@ -8,6 +8,7 @@ import {
   updateTree,
   deleteTree,
 } from '@/lib/firebase/firestore';
+import { authFetch } from '@/lib/api/authFetch';
 import { useAuth } from './useAuth';
 import type { Tree } from '@/lib/types';
 import type { TreeSchemaFormData } from '@/lib/utils/validation';
@@ -80,6 +81,8 @@ export function useTrees() {
     if (!user) return false;
 
     try {
+      // Private research records are closed to the browser, so the server removes them. Not being able to must not keep the tree alive.
+      await authFetch(`/api/ai/researcher?treeId=${encodeURIComponent(treeId)}`, { method: 'DELETE' }).catch(() => undefined);
       await deleteTree(treeId, user.uid);
       await fetchTrees();
       return true;

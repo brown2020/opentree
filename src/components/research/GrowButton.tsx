@@ -1,6 +1,8 @@
 'use client';
 
 import { useResearchStore } from '@/lib/research/session';
+import { isActive } from '@/lib/researcher/journal';
+import { useResearcherStore } from '@/lib/researcher/session';
 import { LiveDot } from './ResearchProvider';
 
 /** The one button that starts it all; doubles as the live status while research runs. */
@@ -9,8 +11,11 @@ export function GrowButton({ treeId, className = '' }: { treeId: string; classNa
   const open = useResearchStore((s) => s.panelOpen);
   const setOpen = useResearchStore((s) => s.setPanelOpen);
   const run = view?.state?.latest;
-  const running = view?.phase === 'running' || view?.phase === 'starting';
-  const reviews = run && !run.undone ? run.reviews.length : 0;
+  const ai = useResearcherStore((s) => s.views[treeId]?.data);
+  const aiRunning = isActive(ai?.view);
+  const running = aiRunning || view?.phase === 'running' || view?.phase === 'starting';
+  const found = aiRunning ? ai?.run?.adds.length ?? 0 : run?.adds.length ?? 0;
+  const reviews = (run && !run.undone ? run.reviews.length : 0) + (ai?.leads.length ?? 0);
   return (
     <button
       type="button"
@@ -20,7 +25,7 @@ export function GrowButton({ treeId, className = '' }: { treeId: string; classNa
       className={`inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-emerald-700 px-5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 ${className}`}
     >
       {running ? <LiveDot /> : <SproutIcon />}
-      {running ? <span className="tabular-nums">{run?.adds.length ?? 0} found</span> : <span>Grow<span className="max-sm:sr-only"> my tree</span></span>}
+      {running ? <span className="tabular-nums">{found} found</span> : <span>Grow<span className="max-sm:sr-only"> my tree</span></span>}
       {!running && reviews > 0 && <span className="rounded-full bg-amber-300 px-1.5 text-xs font-bold text-amber-950" aria-label={`${reviews} to review`}>{reviews}</span>}
     </button>
   );

@@ -61,7 +61,8 @@ OpenTree is a fully client-rendered Next.js app. Users authenticate via Firebase
 | Google OAuth | ✅ | Popup-based |
 | Email link (passwordless) | ✅ | Email stored in localStorage for return trip |
 | Password reset | ✅ | |
-| Family research | ✅ | One button climbs the tree in parallel through Wikidata, Open Archives, Wikipedia, Wikimedia Commons and the Internet Archive. Cited people, links, facts, biographies and portraits are saved as they are found; uncertain matches wait for review. Pause, resume after reload, undo. FamilySearch is built but needs an approved key (see `docs/RESEARCH.md`) |
+| AI researcher | ✅ | An autonomous researcher for owners and editors: searches the web, reads pages, books, and scans, follows several branches at once, and has a second model challenge each find. Well-supported people, links, and facts are saved with the quoted source; probable and possible leads stay outside the tree until someone adds them. Runs on the server after the page closes, within a credit limit chosen per run. Undo (see `docs/AI_RESEARCHER.md`) |
+| Free family search | ✅ | One button climbs the tree in parallel through Wikidata, Open Archives, Wikipedia, Wikimedia Commons and the Internet Archive. Cited people, links, facts, biographies and portraits are saved as they are found; uncertain matches wait for review. Pause, resume after reload, undo. FamilySearch is built but needs an approved key (see `docs/RESEARCH.md`) |
 | First tree | ✅ | Sketch a family on a chart, start from a famous family, or import a GEDCOM; research starts at once |
 | Family map | ✅ | Birthplaces and journeys by generation on a zoomable map with a time slider; places are looked up offline |
 | Discoveries | ✅ | Lines to Mayflower and Fortune passengers, notable ancestors, famous cousins, published family histories |
@@ -133,7 +134,7 @@ No third-party analytics, or email delivery beyond Firebase Auth emails.
 - **Validation:** Zod schemas in `src/lib/utils/validation.ts`
 - **Visualization:** D3 selection/zoom/transition + custom layout (not d3-hierarchy)
 - **Security:** `firestore.rules` and `storage.rules` — no server-side enforcement layer
-- **No Server Actions, background jobs, or cron**. `src/proxy.ts` is limited to cookie-based route redirects. The API routes are `/api/session` (UI cookie), `/api/research/*` (read-only proxies to public genealogy sources: signed-in users only, fixed host list, rate limited), the credits and Stripe routes, and `/api/ai/*` (the AI assistant: firebase-admin token verification, server-side data loading with living-person redaction, Vercel AI Gateway, and the monthly budget in the admin-only `aiUsage` collection)
+- **No Server Actions or cron**. The one background job is the AI researcher's queue worker (`/api/queues/ai-research`, reachable only by Vercel Queues). `src/proxy.ts` is limited to cookie-based route redirects. The API routes are `/api/session` (UI cookie), `/api/research/*` (read-only proxies to public genealogy sources: signed-in users only, fixed host list, rate limited), the credits and Stripe routes, and `/api/ai/*` (the AI assistant: firebase-admin token verification, server-side data loading with living-person redaction, Vercel AI Gateway, and the monthly budget in the admin-only `aiUsage` collection)
 
 ### Data model
 
@@ -143,7 +144,7 @@ trees/{treeId}
   ├── relationships/{id}     type: parent-child (pedigree) | spouse (marriage/divorce text, place, family facts)
   ├── sources/{id}           GEDCOM SOUR records (title, author, repository, _APID)
   ├── members/{userId}       role: editor | viewer
-  ├── activity/{id}          append-only audit log; `type: 'research'` entries are the research journal
+  ├── activity/{id}          append-only audit log; `type: 'research'` and `'ai-research'` entries are the research journals
   └── persons/{personId}       name, gender, isLiving (public fields)
         ├── restricted/profile    dates, places, bio, date text, places[], altNames[], treeId
         ├── restricted/genealogy  facts, names, notes, citations, media links, tags, preserved tags
@@ -160,7 +161,7 @@ Storage files live under `users/{ownerId}/trees/{treeId}/persons/...` regardless
 
 1. **Client-first architecture** — business logic runs in the browser. The AI assistant routes are the only server code that holds secrets (the AI Gateway key and the Firebase service account)
 2. **Firestore batch limit** — 500 operations per batch (handled in `batchDeleteDocs`)
-3. **No real-time listeners** — data fetched on mount and after mutations; no `onSnapshot` **(inferred)**
+3. **Few real-time listeners** — data is fetched on mount and after mutations; only the AI researcher's journal uses `onSnapshot`
 4. **Auth guards are client-side** — dashboard routes flash loader then redirect; not server-enforced
 5. **Public tree guest access** — unauthenticated reads allowed for public trees (persons, relationships); members/activity remain private
 6. **Storage public reads** — public tree media readable without auth; living-person photos still redacted in UI
@@ -355,7 +356,23 @@ Ordered by product impact and dependency. Each item is sized for one focused com
 
 **Implementation note (Dec 2026):** `src/lib/research/` (engine, matching, plausibility, journal, undo), `src/lib/server/research/` (source adapters), `src/components/{research,start}/`, `src/components/tree/{map,discoveries}/`. Works with the already deployed rules. See `docs/RESEARCH.md`.
 
-**Follow-ups:** FamilySearch approval and live check; more national archives; research that continues while the app is closed.
+**Follow-ups:** FamilySearch approval and live check; more national archives.
+
+---
+
+### Milestone 13: Autonomous AI researcher ✅ DONE
+
+**User value:** Give it a few names and it does the research a patient relative would do, in many languages, and shows its evidence.
+
+**Acceptance criteria:**
+- Works without FamilySearch, and gives no FamilySearch data or living people to a model
+- Researches several branches at once, follows new leads, and tries other spellings and approaches when a branch stalls
+- Every saved find quotes a source that code has confirmed contains the quote, and has passed an independent second model
+- Probable and possible leads are never mixed into the tree
+- Continues after the page is closed; repeated or interrupted work adds nobody twice
+- Each run has a credit limit, and the monthly site budget still applies
+
+**Implementation note (Dec 2026):** `src/lib/researcher/`, `src/lib/server/researcher/`, `src/components/researcher/`. See `docs/AI_RESEARCHER.md`.
 
 ---
 
@@ -378,7 +395,8 @@ These are intentionally **not** on the roadmap (see `competitor-analysis.md` for
 | [AGENTS.md](./AGENTS.md) | Agent/developer instructions |
 | [docs/PAYMENTS.md](./docs/PAYMENTS.md) | AI credits, Stripe setup, webhook, and test steps |
 | [docs/AI_ASSISTANT.md](./docs/AI_ASSISTANT.md) | AI assistant setup, env vars, spend cap, privacy, and testing |
-| [docs/RESEARCH.md](./docs/RESEARCH.md) | Research engine, sources, FamilySearch setup, and data credits |
+| [docs/AI_RESEARCHER.md](./docs/AI_RESEARCHER.md) | AI researcher: how it decides, costs, safety, and setup |
+| [docs/RESEARCH.md](./docs/RESEARCH.md) | Free search engine, sources, FamilySearch setup, and data credits |
 | [docs/ROADMAP.md](./docs/ROADMAP.md) | Gap analysis vs Ancestry and MyHeritage, and the ordered roadmap |
 | [competitor-analysis.md](./competitor-analysis.md) | Archived Ancestry.com market research |
 | [LICENSE.md](./LICENSE.md) | GNU AGPL v3 |

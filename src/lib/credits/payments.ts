@@ -92,6 +92,8 @@ export interface CreditStore {
   debit(uid: string, amount: number, key: string): Promise<DebitResult>;
   /** Return a debit made with `key`, at most once. False if there was nothing to refund. */
   refund(uid: string, key: string): Promise<boolean>;
+  /** Close a debit made with `key` at what was really used, returning the rest. Works once; returns the credits given back. */
+  settleDebit(uid: string, key: string, used: number): Promise<number>;
   /** Add a verified payment's credits exactly once, keyed by PaymentIntent ID. */
   grantPayment(payment: VerifiedPayment, source: PaymentRecord['source']): Promise<GrantResult>;
   recentPayments(uid: string, limit: number): Promise<PaymentRecord[]>;

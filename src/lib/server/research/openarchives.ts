@@ -75,3 +75,11 @@ export async function findBirths(child: NameQuery, from: number, to: number, pla
   const docs = await search(`${name} ${from}-${to}`, { relationtype: 'Kind', eventplace: place });
   return loadDistinct(docs, (r) => r.kind === 'birth' && matches(child, personIn(r, 'child')));
 }
+
+/** Any records naming this person, for the AI researcher to read for itself. */
+export async function findRecords(name: string, from?: number, to?: number): Promise<ArchiveRecord[]> {
+  const query = term(name);
+  if (query.length < 3) return [];
+  const docs = await search(from || to ? `${query} ${from ?? 1500}-${to ?? 1960}` : query, {});
+  return loadDistinct(docs, () => true);
+}

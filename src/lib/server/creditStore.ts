@@ -30,13 +30,39 @@ export function firestoreCreditStore(freeCredits: number, db?: Firestore): Credi
   const initFields = (exists: boolean) =>
     exists ? {} : { freeCredits, purchased: 0, spent: 0, createdAt: FieldValue.serverTimestamp() };
 
+  /** Return part or all of a debit, once. Null when there is no open debit under that key. */
+  const giveBack = async (uid: string, key: string, share: (amount: number) => number): Promise<number | null> => {
+    const ledgerRef = fs().collection('users').doc(uid).collection('creditLedger').doc(key);
+    return fs().runTransaction(async (tx) => {
+      const entry = await tx.get(ledgerRef);
+      if (!entry.exists || entry.get('refunded') === true) return null;
+      const amount = share(Number(entry.get('amount')) || 0);
+      if (amount > 0) {
+        const { balance, exists } = await readBalance(tx, uid);
+        tx.set(
+          billingRef(uid),
+          { credits: balance + amount, spent: FieldValue.increment(-amount), ...initFields(exists), updatedAt: FieldValue.serverTimestamp() },
+          { merge: true }
+        );
+      }
+      tx.update(ledgerRef, { refunded: true, refundedCredits: amount, refundedAt: FieldValue.serverTimestamp() });
+      return amount;
+    });
+  };
+
   return {
     async balance(uid) {
-      return fs().runTransaction(async (tx) => {
-        const { balance, exists } = await readBalance(tx, uid);
-        if (!exists) tx.set(billingRef(uid), { credits: balance, ...initFields(false), updatedAt: FieldValue.serverTimestamp() });
-        return balance;
-      });
+      const snap = await billingRef(uid).get();
+      if (snap.exists) return Number(snap.get('credits')) || 0;
+      // `create` never overwrites, so pages asking at the same moment cannot block each other or grant twice.
+      try {
+        await billingRef(uid).create({ credits: freeCredits, ...initFields(false), updatedAt: FieldValue.serverTimestamp() });
+        return freeCredits;
+      } catch (error) {
+        const existing = await billingRef(uid).get();
+        if (!existing.exists) throw error;
+        return Number(existing.get('credits')) || 0;
+      }
     },
 
     async debit(uid, amount, key) {
@@ -60,20 +86,11 @@ export function firestoreCreditStore(freeCredits: number, db?: Firestore): Credi
     },
 
     async refund(uid, key) {
-      const ledgerRef = fs().collection('users').doc(uid).collection('creditLedger').doc(key);
-      return fs().runTransaction(async (tx) => {
-        const entry = await tx.get(ledgerRef);
-        if (!entry.exists || entry.get('refunded') === true) return false;
-        const amount = Number(entry.get('amount')) || 0;
-        const { balance, exists } = await readBalance(tx, uid);
-        tx.set(
-          billingRef(uid),
-          { credits: balance + amount, spent: FieldValue.increment(-amount), ...initFields(exists), updatedAt: FieldValue.serverTimestamp() },
-          { merge: true }
-        );
-        tx.update(ledgerRef, { refunded: true, refundedAt: FieldValue.serverTimestamp() });
-        return true;
-      });
+      return (await giveBack(uid, key, (amount) => amount)) !== null;
+    },
+
+    async settleDebit(uid, key, used) {
+      return (await giveBack(uid, key, (amount) => Math.max(0, amount - Math.max(0, Math.ceil(used))))) ?? 0;
     },
 
     async grantPayment(payment, source) {

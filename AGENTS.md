@@ -6,7 +6,7 @@ Read this file before making any changes. `spec.md` is the authoritative product
 
 OpenTree is a free, open-source (GNU AGPL v3) family tree web application that researches the family from public sources. Users authenticate, create one or more trees, add people and relationships, upload photos and documents, and visualize connected pedigree charts. Data lives in Firebase (Auth, Firestore, Storage). The app is deployed on Vercel.
 
-Almost everything runs in the browser via the Firebase client SDK, protected by Firestore and Storage security rules. The only server code is: `src/proxy.ts` (cookie-based route redirects), `/api/session` (UI cookie), the research source proxies under `src/app/api/research/` (see `docs/RESEARCH.md`), and the **AI research assistant** routes under `src/app/api/ai/`, which use the Firebase Admin SDK for Firestore (server-only, `src/lib/server/`) and Vercel AI Gateway. See `docs/AI_ASSISTANT.md`.
+Almost everything runs in the browser via the Firebase client SDK, protected by Firestore and Storage security rules. The only server code is: `src/proxy.ts` (cookie-based route redirects), `/api/session` (UI cookie), the research source proxies under `src/app/api/research/` (see `docs/RESEARCH.md`), and the **AI research assistant** routes under `src/app/api/ai/`, which use the Firebase Admin SDK for Firestore (server-only, `src/lib/server/`) and Vercel AI Gateway. See `docs/AI_ASSISTANT.md`. The **AI researcher** (`src/lib/researcher/`, `src/lib/server/researcher/`) also runs on the server, as a Vercel Queue worker. See `docs/AI_RESEARCHER.md`.
 
 ## Product purpose
 
@@ -173,6 +173,7 @@ Almost the entire app is client-side. Server code is limited to:
 - `src/proxy.ts`: cookie-based route redirects
 - `src/app/api/session`: sets the UI gate cookie
 - `src/app/api/ai/assistant` and `src/app/api/ai/status`: the AI research assistant. These verify the Firebase ID token (`src/lib/server/verifyIdToken.ts`, using jose, not firebase-admin/auth, which crashes on Vercel), allow only tree owners and editors, load and redact tree data server-side, and enforce the monthly AI budget and rate limits in the admin-only `aiUsage` collection
+- `src/app/api/ai/researcher` and `src/app/api/queues/ai-research`: the AI researcher. The worker writes to trees with the Admin SDK, so it re-checks edit access before each save; models see no living people and no FamilySearch data; pages are only read through `src/lib/server/researcher/safeFetch.ts`
 - `src/app/api/credits`, `src/app/api/credits/payment-intent`, `src/app/api/credits/confirm`, and `src/app/api/stripe/webhook`: AI credits and Stripe payments (BotMuseum's pattern; see `docs/PAYMENTS.md`). Credits are granted only from a verified Stripe PaymentIntent, idempotently by PaymentIntent ID, and only the server writes balances
 - `src/app/api/research/`: read-only lookups in public genealogy sources, and FamilySearch sign-in. Signed-in users only, rate limited, fixed host list in `src/lib/server/research/http.ts`; never accept a URL from the caller
 - **No** `'use server'` actions

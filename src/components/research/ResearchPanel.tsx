@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { ConfirmModal } from '@/components/ui/Modal';
-import { TreeSearch } from '@/components/tree/TreeSearch';
+import { ResearcherPanel } from '@/components/researcher/ResearcherPanel';
+import { isActive } from '@/lib/researcher/journal';
+import { loadResearcherSettings, useResearcherStore } from '@/lib/researcher/session';
 import { findSeeds } from '@/lib/research/engine';
 import type { RunState } from '@/lib/research/journal';
 import {
@@ -15,6 +17,7 @@ import { LiveDot } from './ResearchProvider';
 import { ResearchFeed } from './ResearchFeed';
 import { ReviewQueue } from './ReviewQueue';
 import { SourceList } from './SourceList';
+import { StartPerson } from './StartPerson';
 
 interface ResearchPanelProps {
   tree: Tree;
@@ -39,14 +42,20 @@ export function ResearchPanel(props: ResearchPanelProps) {
   const setOpen = useResearchStore((s) => s.setPanelOpen);
   const view = useResearchStore((s) => s.views[tree.id]);
   const sources = useResearchStore((s) => s.sources);
+  const settings = useResearcherStore((s) => s.settings);
+  const ai = useResearcherStore((s) => s.views[tree.id]?.data);
+  const [picked, setPicked] = useState<'ai' | 'free' | null>(null);
 
   useEffect(() => {
     if (open && !sources) void loadSources().catch(() => undefined);
-  }, [open, sources]);
+    if (open && !settings) void loadResearcherSettings().catch(() => undefined);
+  }, [open, sources, settings]);
 
   if (!open) return null;
   const run = view?.state?.latest;
   const hasRun = run && !run.undone && view.phase !== 'idle';
+  const freeBusy = view?.phase === 'running' || view?.phase === 'starting';
+  const mode = picked ?? (isActive(ai?.view) ? 'ai' : freeBusy || settings?.enabled === false || (hasRun && !ai?.view) ? 'free' : 'ai');
   return (
     <aside
       id="research-panel"
@@ -59,6 +68,27 @@ export function ResearchPanel(props: ResearchPanelProps) {
           ×
         </button>
       </div>
+      <div role="radiogroup" aria-label="Kind of research" className="mx-5 mb-4 grid grid-cols-2 rounded-full bg-gray-100 p-1 text-sm font-medium dark:bg-gray-900/60">
+        {([['ai', 'AI researcher'], ['free', 'Free search']] as const).map(([id, label]) => (
+          <button key={id} type="button" role="radio" aria-checked={mode === id} onClick={() => setPicked(id)}
+            className="rounded-full py-2 text-gray-600 aria-checked:bg-white aria-checked:text-gray-900 aria-checked:shadow-sm dark:text-gray-300 dark:aria-checked:bg-gray-700 dark:aria-checked:text-gray-100">
+            {label}
+          </button>
+        ))}
+      </div>
+      {mode === 'ai' ? (
+        <ResearcherPanel treeId={tree.id} index={props.index} persons={props.persons} homeId={props.homeId} getLifespanLabel={props.getLifespanLabel} onShowPerson={props.onShowPerson} onAddPerson={props.onAddPerson} />
+      ) : (
+        <FreeSearch {...props} view={view} run={hasRun ? run : null} />
+      )}
+    </aside>
+  );
+}
+
+/** The free search: open family databases, no AI, no credits. */
+function FreeSearch({ view, run, ...props }: ResearchPanelProps & { view: ResearchView | undefined; run: RunState | null }) {
+  return (
+    <>
       {view?.error && (
         <p role="alert" className="mx-5 mb-2 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800 dark:bg-red-950 dark:text-red-200">{view.error}</p>
       )}
@@ -66,18 +96,17 @@ export function ResearchPanel(props: ResearchPanelProps) {
         <p role="status" className="px-5 text-sm text-gray-500">Loading earlier research…</p>
       ) : view.phase === 'undoing' ? (
         <Undoing view={view} />
-      ) : hasRun ? (
+      ) : run ? (
         <RunView {...props} view={view} run={run} />
       ) : (
         <StartView {...props} view={view} />
       )}
-    </aside>
+    </>
   );
 }
 
 function StartView({ tree, user, index, persons, homeId, getLifespanLabel, onAddPerson, view }: ResearchPanelProps & { view: ResearchView }) {
   const [chosen, setChosen] = useState<string | null>(null);
-  const [choosing, setChoosing] = useState(false);
   const [depth, setDepth] = useState<(typeof DEPTHS)[number]['id']>('full');
   const sources = useResearchStore((s) => s.sources);
   const startId = chosen && index.byId.has(chosen) ? chosen : homeId;
@@ -99,28 +128,16 @@ function StartView({ tree, user, index, persons, homeId, getLifespanLabel, onAdd
         </p>
       )}
       <p className="text-[15px] leading-relaxed text-gray-600 dark:text-gray-300">
-        OpenTree looks up your ancestors, follows their parents generation by generation, and saves what it finds here, with a source for every fact. You can pause or undo it at any time.
+        OpenTree looks up your ancestors in open family databases, follows their parents generation by generation, and saves what it finds, with a source for every fact. It uses no AI and no credits, and runs while OpenTree is open.
       </p>
 
-      <div className="mt-5 rounded-2xl border border-gray-200 p-4 dark:border-gray-700">
-        <div className="flex items-baseline justify-between gap-3">
-          <span className="text-sm text-gray-500 dark:text-gray-400">Start from</span>
-          <button type="button" onClick={() => setChoosing(!choosing)} className="text-sm font-medium text-emerald-700 hover:underline dark:text-emerald-400">
-            {choosing ? 'Cancel' : 'Change'}
-          </button>
-        </div>
-        <p className="font-serif text-2xl text-gray-900 dark:text-gray-100">{name ?? 'Nobody yet'}</p>
-        {choosing && (
-          <div className="mt-3">
-            <TreeSearch persons={persons} getLifespanLabel={getLifespanLabel} onSelectPerson={(id) => { setChosen(id); setChoosing(false); }} />
-          </div>
-        )}
+      <StartPerson name={name} persons={persons} getLifespanLabel={getLifespanLabel} onChoose={setChosen}>
         {start && seeds.length > 0 && (
           <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
             {seeds.length === 1 ? '1 person' : `${seeds.length} people`} on this line can be looked up now.
           </p>
         )}
-      </div>
+      </StartPerson>
 
       {seeds.length === 0 ? (
         <div className="mt-4 rounded-2xl bg-amber-50 p-4 text-sm leading-relaxed text-amber-950 dark:bg-amber-950/40 dark:text-amber-100">

@@ -31,3 +31,22 @@ export async function familyHistories(surname: string): Promise<LibraryLead[]> {
   cache.set(name.toLowerCase(), leads);
   return leads;
 }
+
+export interface LibraryBook { url: string; title: string; about: string }
+
+const words = (text: string) => text.replace(/[^\p{L}\p{N}' -]/gu, ' ').replace(/\b(AND|OR|NOT|TO)\b/g, ' ').replace(/\s+/g, ' ').trim();
+
+/** Digitized books anyone can read in full, by title, subject, or description. */
+export async function findBooks(name: string, extra?: string): Promise<LibraryBook[]> {
+  const all = words(`${name} ${extra ?? ''}`);
+  if (all.length < 3) return [];
+  const every = all.split(' ').filter((w) => w.length > 1).map((w) => `(title:"${w}" OR subject:"${w}" OR description:"${w}")`).join(' AND ');
+  const url = withParams('https://archive.org/advancedsearch.php', { q: `${every} AND mediatype:texts AND NOT access-restricted-item:true`, rows: 10, page: 1, output: 'json', sort: 'downloads desc' });
+  for (const field of ['identifier', 'title', 'year', 'creator', 'description']) url.searchParams.append('fl[]', field);
+  const result = await sourceJson<{ response?: { docs?: (ArchiveDoc & { description?: string | string[] })[] } }>(url, { retries: 1 });
+  return (result.response?.docs ?? []).filter((d) => /^[\w.-]+$/.test(d.identifier) && first(d.title)).map((d) => ({
+    url: `https://archive.org/details/${d.identifier}`,
+    title: first(d.title)!.slice(0, 250),
+    about: [first(d.creator), d.year, first(d.description)?.replace(/<[^>]*>/g, ' ')].filter(Boolean).join('. ').slice(0, 400),
+  }));
+}

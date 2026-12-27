@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect } from 'react';
 import { closeResearch, resumeMarked, useResearchStore } from '@/lib/research/session';
+import { isActive } from '@/lib/researcher/journal';
+import { closeResearcher, useResearcherStore } from '@/lib/researcher/session';
 import { useAuth } from '@/lib/hooks/useAuth';
 
 /** Keeps research going across pages, and shows it on pages other than the tree itself. */
@@ -12,17 +14,20 @@ export function ResearchProvider() {
   const uid = user?.uid;
   const pathname = usePathname() ?? '';
   const views = useResearchStore((s) => s.views);
+  const aiViews = useResearcherStore((s) => s.views);
 
   useEffect(() => {
     if (!uid) return;
     void resumeMarked(uid);
-    return closeResearch;
+    return () => { closeResearch(); closeResearcher(); };
   }, [uid]);
 
-  const active = Object.entries(views).find(([id, v]) => v.phase === 'running' && pathname !== `/tree/${id}`);
-  if (!active) return null;
-  const [treeId, view] = active;
-  const found = view.state?.latest?.adds.length ?? 0;
+  const away = (id: string) => pathname !== `/tree/${id}`;
+  const ai = Object.entries(aiViews).find(([id, v]) => isActive(v.data?.view) && away(id));
+  const free = Object.entries(views).find(([id, v]) => v.phase === 'running' && away(id));
+  const treeId = ai?.[0] ?? free?.[0];
+  if (!treeId) return null;
+  const found = (ai ? ai[1].data?.run?.adds.length : free?.[1].state?.latest?.adds.length) ?? 0;
   return (
     <Link
       href={`/tree/${treeId}`}
