@@ -96,7 +96,8 @@ export interface SplitName {
  * surnames the source records for the person, when it has them.
  */
 export function splitDisplayName(label: string, familyNames: string[] = []): SplitName {
-  let text = label.replace(/\s+/g, ' ').trim();
+  // "Margaret (?)" has no known surname, and "Mary Wynne (Wyne)" ends with a spelling variant.
+  let text = label.replace(/\s*[([][^)\]]*[)\]]\s*$/, '').replace(/(^|\s)\?+(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim() || label.trim();
   let title: string | undefined;
   const comma = text.indexOf(',');
   if (comma > 0 && !SUFFIX.test(text)) {

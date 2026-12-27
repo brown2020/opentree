@@ -44,3 +44,17 @@ export const MapBase = memo(function MapBase({ projection }: { projection: GeoPr
     </g>
   );
 });
+
+const DATA = [
+  ['GeoNames', 'https://www.geonames.org'],
+  ['CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0/'],
+  ['Natural Earth', 'https://www.naturalearthdata.com'],
+] as const;
+
+/** The place list needs its source named wherever a map is shown. */
+export function MapCredit({ className = '' }: { className?: string }) {
+  const [geonames, license, earth] = DATA.map(([label, href]) => (
+    <a key={href} href={href} target="_blank" rel="noopener noreferrer" className="underline-offset-2 hover:underline">{label}</a>
+  ));
+  return <p className={`text-[11px] ${className}`}>Places: {geonames}, {license}. Map: {earth}</p>;
+}

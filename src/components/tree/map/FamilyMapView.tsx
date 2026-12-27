@@ -11,7 +11,7 @@ import type { Person } from '@/lib/types';
 import { useResearchStore } from '@/lib/research/session';
 import type { FamilyIndex } from '@/lib/tree/familyIndex';
 import { buildFamilyMap, shortPlace, type Journey, type PlaceDot, type Side, type Step } from '@/lib/tree/familyMap';
-import { MapBase } from './MapBase';
+import { MapBase, MapCredit } from './MapBase';
 import { useTimeline } from './useTimeline';
 import styles from './map.module.css';
 
@@ -222,6 +222,7 @@ function Atlas({ map, index, treeId, scope, onScope, picked, pick, getLifespanLa
                 </li>
               ))}
             </ol>
+            <MapCredit className="mt-3 opacity-70" />
           </>
         )}
       </aside>

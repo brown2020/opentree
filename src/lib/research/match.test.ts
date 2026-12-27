@@ -18,6 +18,8 @@ describe('names', () => {
   it('splits display names', () => {
     expect(splitDisplayName('Captain Silas Van Horne Jr.')).toMatchObject({ given: 'Silas Jr.', surname: 'Van Horne' });
     expect(splitDisplayName('Maud of Elmcroft')).toMatchObject({ given: 'Maud', surname: 'of Elmcroft' });
+    expect(splitDisplayName('Margaret (?)')).toMatchObject({ given: 'Margaret', surname: '' });
+    expect(splitDisplayName('Mary Wynne (Wyne)')).toMatchObject({ given: 'Mary', surname: 'Wynne' });
   });
 });
 

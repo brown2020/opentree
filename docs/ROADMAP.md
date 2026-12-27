@@ -6,6 +6,7 @@
 
 Ancestry and MyHeritage win on **record collections** (billions of indexed records, hints from them, DNA). OpenTree will not out-index them. It can beat them on:
 
+0. **Doing the research.** The incumbents show hints to accept one at a time. OpenTree climbs the tree itself from public sources, saves what is well supported with the reason, and holds only the doubtful matches. See [RESEARCH.md](RESEARCH.md).
 1. **Trust.** Every fact graded by the evidence behind it. Other people's trees are never treated as evidence, which matters because copied tree errors are the main data-quality problem on both incumbents.
 2. **Owning the data.** Free, open source, and a lossless GEDCOM round trip plus a media ZIP. No paywall on any feature. Ancestry charges for Pro Tools (Tree Checker, Tree Mapper, charts) and MyHeritage charges for Tree Consistency Checker and Theory of Family Relativity.
 3. **Explanations, not black boxes.** A relationship shown as the actual chain of people, a life story where every sentence cites its source, and data-quality suggestions that say why.
@@ -19,11 +20,11 @@ Status: **Ahead** / **Parity** / **Behind** compared with the better of Ancestry
 |---|---|---|---|
 | Tree views at scale | Pedigree, **fan chart (new)**, descendants, family group, and connected views. Pan and zoom without React re-renders; instant on 3,000+ people | Pedigree, fan, descendant; Ancestry's family view is slow on big trees | Parity (fan is new) |
 | Fan chart | Full-screen, 2–19 generations including the center, coloured by grandparent line. Dense trees stop at a complete ring before exceeding 8,191 slots; re-center to explore further. Dashed wedges mark missing parents. Shows ancestors found per generation | Ancestry and MyHeritage fan charts have no missing-ancestor signal | Ahead |
-| Timeline and map | **New Places & time view:** ancestral journey by generation, border crossings on the direct line, migration routes, births by decade by country. No geographic map yet | Ancestry has a LifeStory map per person and Tree Mapper (paid); MyHeritage has a per-person map | Behind on the map, ahead on tree-wide migration analysis |
-| Person pages and stories | Facts timeline with family events, sources, media, notes, and a **generated life story with footnotes (new)** | Ancestry LifeStory: narrative, historical context, and map. MyHeritage has a profile and timeline | Parity; ahead on citations, behind on historical context |
+| Timeline and map | **New Places & time view:** ancestral journey by generation, border crossings on the direct line, migration routes, births by decade by country. **Family map:** journeys by generation with a time slider, and a map on each person page that follows their life | Ancestry has a LifeStory map per person and Tree Mapper (paid); MyHeritage has a per-person map | Ahead |
+| Person pages and stories | Facts timeline with family events, sources, media, notes, and a **generated life story with footnotes (new)** | Ancestry LifeStory: narrative, historical context, and map. MyHeritage has a profile and timeline | Ahead on citations and on the map that follows the story; parity on historical context |
 | Sources and evidence | Sources and citations imported, shown, and exported. **Per-fact evidence grades (new):** strong / moderate / weak / unsourced, based on source type, independence, and GEDCOM QUAY. No manual source editor yet | Sources attach from record hints; no evidence grading | Ahead on grading, behind on adding sources by hand |
 | Data quality | **New Research hub:** tree-health score, research hints on the direct line, date problems, side-by-side duplicate review, and "not a problem" dismissals. Nothing is ever merged automatically | Ancestry Tree Checker (paid Pro Tools); MyHeritage Consistency Checker | Ahead (free, explained, and includes research hints) |
-| Missing-parent hints | **New.** End-of-line ancestors with record types worth searching (census years, vital records, immigration) | Record hints from their own databases | Behind on actual records, ahead on guidance |
+| Missing-parent hints | **New.** End-of-line ancestors with record types worth searching (census years, vital records, immigration) | Record hints from their own databases | Ahead on automation (whole branches added with reasons) where open sources cover the family; far behind on record volume until FamilySearch is connected |
 | Search and filtering | Name prefix plus Soundex, birth and death ranges, place, gender, living; surname and place indexes | Similar, plus searching other users' trees and records | Parity within one tree |
 | Relationship calculator | **New path view:** the chain of people, a plain-English explanation of each step, defaults to the home person, and the relationship to the home person on every person page | Ancestry shows the relationship plus a short path; MyHeritage shows the relationship | Ahead |
 | GEDCOM fidelity | 5.5.1 import and export with vendor tags preserved, Ancestry `_APID`/`_FREL`/`_MREL`/`_MTTAG`, qualified dates, step/adoptive links. Tested on a 3,050-person synthetic round trip | Ancestry exports are lossy (no media); MyHeritage is similar | Ahead |
@@ -33,9 +34,9 @@ Status: **Ahead** / **Parity** / **Behind** compared with the better of Ancestry
 | Performance at 3,000+ people | Every view is computed client-side in linear time (fan layout under 200 ms, migrations under 300 ms in tests). One full tree load is about 2 reads per person | Server-rendered; big trees are slow to navigate on Ancestry | Ahead on interaction, behind on first load |
 | Mobile UX | Responsive layouts; charts support touch pan and zoom; tab bars scroll | Native apps | Behind (no offline mode or native app) |
 | Accessibility | Chart cards and fan wedges are keyboard-focusable with ARIA labels; tabs use ARIA roles; dark mode | Mixed | Parity; needs an audit (see below) |
-| Onboarding | 3-step first-tree wizard; GEDCOM import with preview | Guided onboarding plus hints from day one | Behind on the first-session "aha" moment |
+| Onboarding | Sketch a family or pick a famous one, then watch it grow; GEDCOM import with preview | Guided onboarding plus hints from day one | Ahead when the sources know the family; behind otherwise |
 
-## What this PR adds
+## What the December insights release added
 
 - **Fan chart.** `src/lib/tree/fanChart.ts` and `components/tree/charts/FanChart.tsx`. Ahnentafel layout, upright labels, per-generation completeness, and empty wedges that open a research prompt.
 - **Relationship path.** `src/lib/tree/relationshipPath.ts`. Goes through the closest common ancestor, or the shortest chain of family links for relatives by marriage. The calculator modal shows the chain and a plain-English explanation; person pages show the relationship to the home person.
@@ -51,13 +52,13 @@ All of these read the privacy-redacted people list. Viewers and public guests th
 1. ✅ **Grounded AI research assistant** (done on `dev`, December 2026): ask questions, get next research steps, and polish life stories, grounded in tree data with citations. Living people are redacted server-side, the cap is $20/month, and only owners and editors can use it. See `docs/AI_ASSISTANT.md`. Follow-ups: tree-wide questions beyond one family neighbourhood, an opt-in to include living people for owners, and saving polished stories to the person's notes.
 2. ✅ **AI life-story polish** (part of the assistant). Invented years and names are flagged rather than rejected; a stricter "reject and retry" mode is a follow-up.
 3. **Manual source and citation editor**, with an evidence grade preview. Milestone 10 in `spec.md` is still partial.
-4. **Map view.** Plot birth and death places with OpenStreetMap tiles and an offline-friendly place gazetteer (with a cache of geocoded places on the tree). Add animated migration arcs by decade.
+4. ✅ **Map view** (done on `dev`, December 2026): offline gazetteer, animated journeys, per-person map. No map service sees the family's places.
 5. **Assisted merge** for duplicate pairs the user confirms. Preview the merged person, move relationships and media, and keep an undo log. Never automatic (Milestone 9).
-6. **Record-search hints.** Deep links to FamilySearch, FreeBMD, Find a Grave, and national archives, prefilled from each research hint (name, years, place). There are no scraped databases or paid integrations.
+6. ✅ **Automatic research** (done on `dev`, December 2026): see `RESEARCH.md`. **Next, in order:** FamilySearch approval and a live check on its test system, which would cover far more families than any other step; then more national archives with open APIs.
 7. **Real-time collaboration.** `onSnapshot` listeners (Milestone 8), comments on people and facts, and notifications for collaborators.
 8. **Server-side living-person redaction** for public trees. Today the public person document still exposes name, gender, and isLiving through the Firestore API.
 9. **Faster first load on large trees.** A per-tree summary document (or chunked person bundles) to avoid about 6,000 reads on every visit to a 3,000-person tree; cache in IndexedDB for offline viewing.
 10. **Accessibility audit.** Screen-reader walkthrough of the charts (offer a list alternative for the fan and pedigree), a colour-contrast pass on fan branch colours, and a reduced-motion setting.
 11. **Fan chart and life story on the public read-only view**, and a printable fan chart (SVG/PDF), extending the existing pedigree export.
-12. **Onboarding "aha" moment.** After a GEDCOM import, open the Research hub overview and the fan chart for the home person, so the user immediately sees what is known and what to research next.
+12. ✅ **First-session moment** (done on `dev`, December 2026) for sketched families. Still to do: after a GEDCOM import, open the Research hub overview and the fan chart for the home person, so the user immediately sees what is known and what to research next.
 13. **Media.** Bulk upload with drag-to-person, face tagging, and a photo timeline.

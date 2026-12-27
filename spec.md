@@ -10,7 +10,7 @@ For agent/development instructions, see [AGENTS.md](./AGENTS.md).
 
 ### Product promise
 
-OpenTree is a **free, open-source family tree builder** that lets anyone create rich family histories, visualize relationships, collaborate with relatives, and **own their data** — full GEDCOM export plus a ZIP of all media, with no subscription or lock-in.
+OpenTree is a **free, open-source family tree app that researches your family with you**. Start from one person and it finds earlier generations in public sources, saves them with their evidence, and shows where the family came from. Anyone can create rich family histories, visualize relationships, collaborate with relatives, and **own their data** — full GEDCOM export plus a ZIP of all media, with no subscription or lock-in.
 
 Licensed under **GNU AGPL v3**. Deployed on **Vercel** with **Firebase** as the backend.
 
@@ -27,12 +27,13 @@ Licensed under **GNU AGPL v3**. Deployed on **Vercel** with **Firebase** as the 
 ### Core workflows
 
 1. **Sign up / sign in** → verify email → land on dashboard
-2. **First tree** → onboarding wizard (tree name → yourself → optional parents) or create tree manually
-3. **Build tree** → add people, link relationships, visualize connected pedigree, search/filter
-4. **Enrich profiles** → photos, documents, timeline events, bio and vital facts
-5. **Collaborate** → invite members by email (viewer/editor), toggle public visibility
-6. **Export / import** → GEDCOM download, GEDCOM import into existing tree, full ZIP backup
-7. **Discover connections** → relationship calculator between any two people in a tree
+2. **First tree** → sketch yourself, parents and grandparents (or pick a famous family, or import a GEDCOM) → research starts and the tree grows on screen
+3. **Research** → press Grow my tree → review uncertain matches → keep going, or undo
+4. **Build tree** → add people, link relationships, visualize connected pedigree, search/filter
+5. **Enrich profiles** → photos, documents, timeline events, bio and vital facts
+6. **Collaborate** → invite members by email (viewer/editor), toggle public visibility
+7. **Export / import** → GEDCOM download, GEDCOM import into existing tree, full ZIP backup
+8. **Discover connections** → relationship calculator, Mayflower and Fortune lines, famous cousins, notable ancestors
 
 ### Product goals
 
@@ -46,7 +47,7 @@ Licensed under **GNU AGPL v3**. Deployed on **Vercel** with **Firebase** as the 
 
 ## 2. Current application state
 
-*Verified by code review, July 2026; updated November 2026. Items marked **(inferred)** are conclusions from code inspection, not user-tested claims.*
+*Verified by code review, July 2026; updated December 2026. Items marked **(inferred)** are conclusions from code inspection, not user-tested claims.*
 
 ### What the app does today
 
@@ -60,11 +61,14 @@ OpenTree is a fully client-rendered Next.js app. Users authenticate via Firebase
 | Google OAuth | ✅ | Popup-based |
 | Email link (passwordless) | ✅ | Email stored in localStorage for return trip |
 | Password reset | ✅ | |
-| Onboarding wizard | ✅ | 3-step first-tree flow when user has zero trees |
+| Family research | ✅ | One button climbs the tree in parallel through Wikidata, Open Archives, Wikipedia, Wikimedia Commons and the Internet Archive. Cited people, links, facts, biographies and portraits are saved as they are found; uncertain matches wait for review. Pause, resume after reload, undo. FamilySearch is built but needs an approved key (see `docs/RESEARCH.md`) |
+| First tree | ✅ | Sketch a family on a chart, start from a famous family, or import a GEDCOM; research starts at once |
+| Family map | ✅ | Birthplaces and journeys by generation on a zoomable map with a time slider; places are looked up offline |
+| Discoveries | ✅ | Lines to Mayflower and Fortune passengers, notable ancestors, famous cousins, published family histories |
 | Dashboard | ✅ | Owned + shared trees, person counts, activity summary |
 | Create / delete trees | ✅ | Cascade delete of persons, relationships, members, activity, storage |
 | Tree views | ✅ | Full-screen ancestor fan by default when the home person has a known parent; otherwise Connected. Pedigree, descendants and family group are also available. The fan remembers pan/zoom across views and opens Story, Family, Sources and Notes without leaving the chart. |
-| Places & time | ✅ | Ancestral journey by generation, direct-line border crossings, migration routes, births by decade by country (no geographic map yet) |
+| Places & time | ✅ | Ancestral journey by generation, direct-line border crossings, migration routes, births by decade by country |
 | People search & indexes | ✅ | Name (prefix + Soundex), birth/death ranges, any place, gender, living; surname and place indexes |
 | In-tree search | ✅ | Header search jumps the current chart to a person |
 | Research hub | ✅ | Tree-health score; direct-line research hints (missing parents, dates, places, death records) with record suggestions; Tree Checker date problems; side-by-side duplicate review; per-browser "not a problem" dismissals; never merges automatically |
@@ -78,7 +82,7 @@ OpenTree is a fully client-rendered Next.js app. Users authenticate via Firebase
 | AI research assistant | ✅ | Person page tab for owners and editors: questions answered from tree data with fact citations, next research steps plus free record-search links, and life-story polish. Living people are redacted server-side; flags invented years and names; $20/month cap and per-user rate limits; disabled without `AI_GATEWAY_API_KEY` (see `docs/AI_ASSISTANT.md`) |
 | AI credits | ✅ | 1,000 free credits; assistant requests cost 10/15/20; credit packs via Stripe (BotMuseum's tiers and flow: PaymentIntent + Elements, server confirmation, plus a `payment_intent.succeeded` webhook), granted idempotently; balances written only by the server (see `docs/PAYMENTS.md`) |
 | Life story | ✅ | Narrative generated only from tree facts, footnoted to the person's sources; lists gaps instead of guessing |
-| Person detail tabs | ✅ | Overview (facts & events timeline, family panel, notes, sources, media links), Photos, Documents, Timeline |
+| Person detail tabs | ✅ | Overview (portrait, biography and life story, a journey of facts with a map that follows along and world events for context, family panel with how each link is known, notes, sources, media links), Photos, Documents, Timeline |
 | Photo gallery | ✅ | Upload, lightbox, set profile photo, delete |
 | Document management | ✅ | Typed uploads (PDF/images), view, delete |
 | Timeline events | ✅ | Birth, death, marriage, etc. |
@@ -116,7 +120,10 @@ OpenTree is a fully client-rendered Next.js app. Users authenticate via Firebase
 | Vercel | Hosting/deployment **(inferred from docs and Next.js setup)** |
 | Google OAuth | Social login via Firebase |
 
-No third-party analytics, payment, email delivery (beyond Firebase Auth emails), or record-database integrations.
+| Wikidata, Wikipedia, Wikimedia Commons, Open Archives, Internet Archive | Read-only family research, through `/api/research/*` |
+| FamilySearch | Read-only, off until an approved key is configured |
+
+No third-party analytics, or email delivery beyond Firebase Auth emails.
 
 ### Architecture summary
 
@@ -126,7 +133,7 @@ No third-party analytics, payment, email delivery (beyond Firebase Auth emails),
 - **Validation:** Zod schemas in `src/lib/utils/validation.ts`
 - **Visualization:** D3 selection/zoom/transition + custom layout (not d3-hierarchy)
 - **Security:** `firestore.rules` and `storage.rules` — no server-side enforcement layer
-- **No Server Actions, background jobs, or cron**. `src/proxy.ts` is limited to cookie-based route redirects. The only API routes are `/api/session` (UI cookie) and `/api/ai/*` (the AI assistant: firebase-admin token verification, server-side data loading with living-person redaction, Vercel AI Gateway, and the monthly budget in the admin-only `aiUsage` collection)
+- **No Server Actions, background jobs, or cron**. `src/proxy.ts` is limited to cookie-based route redirects. The API routes are `/api/session` (UI cookie), `/api/research/*` (read-only proxies to public genealogy sources: signed-in users only, fixed host list, rate limited), the credits and Stripe routes, and `/api/ai/*` (the AI assistant: firebase-admin token verification, server-side data loading with living-person redaction, Vercel AI Gateway, and the monthly budget in the admin-only `aiUsage` collection)
 
 ### Data model
 
@@ -136,7 +143,7 @@ trees/{treeId}
   ├── relationships/{id}     type: parent-child (pedigree) | spouse (marriage/divorce text, place, family facts)
   ├── sources/{id}           GEDCOM SOUR records (title, author, repository, _APID)
   ├── members/{userId}       role: editor | viewer
-  ├── activity/{id}          append-only audit log
+  ├── activity/{id}          append-only audit log; `type: 'research'` entries are the research journal
   └── persons/{personId}       name, gender, isLiving (public fields)
         ├── restricted/profile    dates, places, bio, date text, places[], altNames[], treeId
         ├── restricted/genealogy  facts, names, notes, citations, media links, tags, preserved tags
@@ -336,11 +343,27 @@ Ordered by product impact and dependency. Each item is sized for one focused com
 
 ---
 
+### Milestone 12: Automatic family research ✅ DONE
+
+**User value:** Enter one ancestor and watch generations appear, each with its evidence.
+
+**Acceptance criteria:**
+- One button researches several generations in parallel, with live progress, pause, and undo
+- Progress survives a reload; repeated runs add no duplicates and never overwrite the user's entries
+- Every person, fact, and link has a source and a reason; doubtful ones wait for review
+- Possibly living people are never looked up or added
+
+**Implementation note (Dec 2026):** `src/lib/research/` (engine, matching, plausibility, journal, undo), `src/lib/server/research/` (source adapters), `src/components/{research,start}/`, `src/components/tree/{map,discoveries}/`. Works with the already deployed rules. See `docs/RESEARCH.md`.
+
+**Follow-ups:** FamilySearch approval and live check; more national archives; research that continues while the app is closed.
+
+---
+
 ## Out of scope
 
 These are intentionally **not** on the roadmap (see `competitor-analysis.md` for rationale):
 
-- Historical records database or hint system
+- Hosting our own historical records database (research reads public sources instead; see `docs/RESEARCH.md`)
 - DNA testing / matching
 - AI photo recognition
 - Native mobile apps (responsive web is sufficient for now)
@@ -355,6 +378,7 @@ These are intentionally **not** on the roadmap (see `competitor-analysis.md` for
 | [AGENTS.md](./AGENTS.md) | Agent/developer instructions |
 | [docs/PAYMENTS.md](./docs/PAYMENTS.md) | AI credits, Stripe setup, webhook, and test steps |
 | [docs/AI_ASSISTANT.md](./docs/AI_ASSISTANT.md) | AI assistant setup, env vars, spend cap, privacy, and testing |
+| [docs/RESEARCH.md](./docs/RESEARCH.md) | Research engine, sources, FamilySearch setup, and data credits |
 | [docs/ROADMAP.md](./docs/ROADMAP.md) | Gap analysis vs Ancestry and MyHeritage, and the ordered roadmap |
 | [competitor-analysis.md](./competitor-analysis.md) | Archived Ancestry.com market research |
 | [LICENSE.md](./LICENSE.md) | GNU AGPL v3 |

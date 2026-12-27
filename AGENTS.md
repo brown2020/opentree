@@ -4,9 +4,9 @@ Read this file before making any changes. `spec.md` is the authoritative product
 
 ## Project overview
 
-OpenTree is a free, open-source (GNU AGPL v3) family tree web application. Users authenticate, create one or more trees, add people and relationships, upload photos and documents, and visualize connected pedigree charts. Data lives in Firebase (Auth, Firestore, Storage). The app is deployed on Vercel.
+OpenTree is a free, open-source (GNU AGPL v3) family tree web application that researches the family from public sources. Users authenticate, create one or more trees, add people and relationships, upload photos and documents, and visualize connected pedigree charts. Data lives in Firebase (Auth, Firestore, Storage). The app is deployed on Vercel.
 
-Almost everything runs in the browser via the Firebase client SDK, protected by Firestore and Storage security rules. The only server code is: `src/proxy.ts` (cookie-based route redirects), `/api/session` (UI cookie), and the **AI research assistant** routes under `src/app/api/ai/`, which use the Firebase Admin SDK for Firestore (server-only, `src/lib/server/`) and Vercel AI Gateway. See `docs/AI_ASSISTANT.md`.
+Almost everything runs in the browser via the Firebase client SDK, protected by Firestore and Storage security rules. The only server code is: `src/proxy.ts` (cookie-based route redirects), `/api/session` (UI cookie), the research source proxies under `src/app/api/research/` (see `docs/RESEARCH.md`), and the **AI research assistant** routes under `src/app/api/ai/`, which use the Firebase Admin SDK for Firestore (server-only, `src/lib/server/`) and Vercel AI Gateway. See `docs/AI_ASSISTANT.md`.
 
 ## Product purpose
 
@@ -45,7 +45,9 @@ src/
 ├── components/
 │   ├── auth/            # AuthGuard, GuestGuard, forms
 │   ├── person/          # PersonForm, PhotoGallery, DocumentList, TimelineView
-│   ├── tree/            # FamilyTree, modals, OnboardingWizard, ActivityFeed
+│   ├── tree/           # FamilyTree, charts, map, discoveries, modals, ActivityFeed
+│   ├── research/       # Research panel, feed, review queue
+│   ├── start/          # Sketch a family (first tree)
 │   ├── providers/       # AuthProvider
 │   └── ui/              # Button, Input, Modal, Sidebar, Header, etc.
 └── lib/
@@ -54,6 +56,8 @@ src/
     ├── stores/          # authStore, treeStore
     ├── gedcom/          # GEDCOM lexer, dates, parser, living inference, import plan, export, synthetic generator
     ├── tree/            # familyIndex, chartLayouts, search, treeChecker, commitGedcomImport
+    ├── research/       # Research engine, matching, journal, undo (browser)
+    ├── geo/            # Offline place lookup for the maps
     ├── person/          # lifeEvents (person page timeline and sources)
     ├── types/           # Person, Tree, Relationship, Activity, media, events, genealogy
     └── utils/           # validation, gedcom (re-exports), exportZip, familyTreeLayout, relationshipCalculator
@@ -90,7 +94,9 @@ Browser (Next.js client components)
 ## Key features (verified in code)
 
 - Auth: email/password, Google OAuth, email link, email verification, password reset
-- Onboarding wizard (first tree: name → self → parents)
+- Family research: Grow my tree climbs the family through public sources; cited, resumable, undoable (`docs/RESEARCH.md`)
+- First tree: sketch a family, pick a famous one, or import a GEDCOM (`src/components/start/`)
+- Family map and Discoveries (Mayflower and Fortune lines, famous cousins)
 - Dashboard: owned trees, shared trees, person counts, consolidated activity
 - Tree view: D3 connected pedigree (ancestors up, descendants down, spouses side-by-side), list view toggle, re-root, search
 - Person CRUD with biographical fields; tabbed detail (Overview, Photos, Documents, Timeline)
@@ -168,6 +174,7 @@ Almost the entire app is client-side. Server code is limited to:
 - `src/app/api/session`: sets the UI gate cookie
 - `src/app/api/ai/assistant` and `src/app/api/ai/status`: the AI research assistant. These verify the Firebase ID token (`src/lib/server/verifyIdToken.ts`, using jose, not firebase-admin/auth, which crashes on Vercel), allow only tree owners and editors, load and redact tree data server-side, and enforce the monthly AI budget and rate limits in the admin-only `aiUsage` collection
 - `src/app/api/credits`, `src/app/api/credits/payment-intent`, `src/app/api/credits/confirm`, and `src/app/api/stripe/webhook`: AI credits and Stripe payments (BotMuseum's pattern; see `docs/PAYMENTS.md`). Credits are granted only from a verified Stripe PaymentIntent, idempotently by PaymentIntent ID, and only the server writes balances
+- `src/app/api/research/`: read-only lookups in public genealogy sources, and FamilySearch sign-in. Signed-in users only, rate limited, fixed host list in `src/lib/server/research/http.ts`; never accept a URL from the caller
 - **No** `'use server'` actions
 
 Server-only modules live in `src/lib/server/` and must never be imported by client components. They hold the service account and bypass security rules. `src/lib/ai/` is pure, testable logic shared by the routes; client components may import its types only, plus `searchLinks`.
@@ -212,6 +219,7 @@ No automated integration tests. Unit tests run via Vitest (`npm test`) for auth 
 | `src/lib/firebase/members.ts` | Sharing invites, `memberIds` array sync |
 | `src/lib/firebase/relationships.ts` | Graph integrity; `buildAdjacencyMap` is canonical |
 | `src/lib/gedcom/` | Import/export correctness; run the 3,050-person synthetic tests after changes |
+| `src/lib/research/`, `src/lib/server/research/` | Writes many people unattended; keep the living-person checks, ten-write steps with their journal entry, fill-only-empty rule, undo, and host allowlist intact |
 | `src/lib/utils/familyTreeLayout.ts` | Layout algorithm; changes affect all tree rendering |
 | `src/components/tree/FamilyTree.tsx` | Large D3 component; easy to break zoom/pan/selection |
 | `firebase.json` | Contains project-specific bucket name |
@@ -233,6 +241,8 @@ NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID
 ```
 
 Payments (see `docs/PAYMENTS.md`): `STRIPE_SECRET_KEY`, `NEXT_PUBLIC_STRIPE_KEY`, `STRIPE_WEBHOOK_SECRET`, and optionally `NEXT_PUBLIC_STRIPE_PRODUCT_NAME`, `AI_FREE_CREDITS`, `AI_CREDITS_ASK`, `AI_CREDITS_RESEARCH`, and `AI_CREDITS_STORY`. Without the Stripe keys, purchases show "Payments are not configured".
+
+Research (see `docs/RESEARCH.md`), server-only and optional: `FAMILYSEARCH_CLIENT_ID`, `FAMILYSEARCH_ENV`, `FAMILYSEARCH_REDIRECT_URI`. Without them FamilySearch shows "Not set up" and the other sources still work.
 
 Server-only (AI assistant; set in Vercel, never `NEXT_PUBLIC_`): `AI_GATEWAY_API_KEY`, `FIREBASE_ADMIN_CLIENT_EMAIL`, `FIREBASE_ADMIN_PRIVATE_KEY`, and optionally `FIREBASE_ADMIN_PROJECT_ID`, `AI_GATEWAY_MODEL`, `AI_MONTHLY_BUDGET_USD` (≤ 20), and `AI_ASSISTANT_DISABLED`. Without them the assistant shows a disabled state. Local-only: `AI_FAKE_MODEL=1` with the emulators.
 

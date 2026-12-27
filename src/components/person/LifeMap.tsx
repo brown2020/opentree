@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { geoMercator } from 'd3-geo';
-import { MapBase } from '@/components/tree/map/MapBase';
+import { MapBase, MapCredit } from '@/components/tree/map/MapBase';
 import type { LocatedPlace, Point } from '@/lib/geo/places';
 import mapStyles from '@/components/tree/map/map.module.css';
 import styles from './person.module.css';
@@ -59,7 +59,7 @@ export function LifeMap({ stops, current, label }: LifeMapProps) {
   }, [view, points, current]);
 
   return (
-    <div ref={box} className={`${mapStyles.sea} size-full overflow-hidden rounded-3xl`}>
+    <div ref={box} className={`${mapStyles.sea} relative size-full overflow-hidden rounded-3xl`}>
       {view && (
         <svg className="size-full" role="img" aria-label={label}>
           <g className={styles.camera} style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})`, '--k': view.k } as React.CSSProperties}>
@@ -94,6 +94,7 @@ export function LifeMap({ stops, current, label }: LifeMapProps) {
           </g>
         </svg>
       )}
+      <MapCredit className="absolute right-4 bottom-2 text-gray-700 dark:text-gray-300" />
     </div>
   );
 }

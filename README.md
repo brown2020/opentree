@@ -7,7 +7,9 @@ A free, open-source family tree builder. Create trees, link relationships, explo
 Verified from the current codebase (v0.3.0):
 
 - Auth: email/password (with email verification), Google OAuth, email link (passwordless), password reset
-- Onboarding wizard for the first tree; dashboard of owned and shared trees
+- **Family research:** press Grow my tree and OpenTree climbs the family through Wikidata, Open Archives, Wikipedia, Wikimedia Commons, and the Internet Archive. It saves cited people, links, stories, and portraits as it goes, holds uncertain matches for review, resumes after a reload, and can be undone. FamilySearch support is built but needs an approved key. See [docs/RESEARCH.md](docs/RESEARCH.md)
+- **Family map** of journeys by generation, and **Discoveries**: Mayflower and Fortune lines, famous cousins, notable ancestors
+- Start by sketching a family, picking a famous one, or importing a GEDCOM; dashboard of owned and shared trees
 - Full-screen ancestor fan view (the default when the home person has a known parent): pan/zoom that persists across views, people search, and a person drawer that opens Story, Family, Sources, and Notes plus photos and documents without leaving the chart. From the drawer you can re-center, set the home person, link relatives, or delete a person
 - Pedigree, descendant, family-group, and connected D3 views (custom layout, zoom/pan, re-root), a list/People table, and in-tree search
 - Person CRUD with biographical fields, living flag, duplicate warnings; Delete Person from the profile, edit page, chart popover, and People table (owners and editors)
@@ -15,7 +17,7 @@ Verified from the current codebase (v0.3.0):
 - Person detail: overview, photos, documents, timeline events; failed uploads (for example a Storage permission or network error) show a clear message
 - GEDCOM 5.5.1 import sized for Ancestry exports (facts, qualified dates, alternate names, step/adoptive links, notes, sources and citations, media links, vendor tags) with preview and progress; full-fidelity GEDCOM export and ZIP backup
 - Chart views stay fast at 3,000+ people; people search (name, Soundex, dates, places) with surname and place indexes
-- Ancestry-style person page: facts and events timeline, family panel, notes, sources, media
+- Person page: portrait, life story, and a journey through their life with a map that follows along, world events for context, and how each family link is known
 - Tree Checker data-quality rules and a relationship calculator with common ancestors
 - **AI research assistant** (person page, owners and editors only): ask questions answered only from the person's and close family's facts, with `F#` citations and evidence grades; get next research steps plus free FamilySearch, Find a Grave, and Chronicling America search links; polish a life story without changing recorded dates or places. Living people are redacted server-side, answers are grounding-checked, and spend is capped at $20/month. See [docs/AI_ASSISTANT.md](docs/AI_ASSISTANT.md)
 - **AI credits:** every account gets 1,000 free credits (ask 10, research steps 15, story 20). More can be bought as one-time Stripe credit packs, never a subscription: Starter $9.99 / 1,000, Top-Up $19.99 / 2,000, Researcher $49.99 / 5,000, Credit Pack $99.99 / 10,000. Failed requests are refunded. See [docs/PAYMENTS.md](docs/PAYMENTS.md). Everything else in OpenTree is free
@@ -42,7 +44,7 @@ Verified from the current codebase (v0.3.0):
 | Export | jszip, custom GEDCOM helpers | — |
 | Tests | Vitest, Playwright (e2e) | ^5.1.2 / ^1.65.2 |
 
-Almost everything runs in the browser against Firebase. The only server code is the route gate (`src/proxy.ts`), `/api/session`, the AI assistant routes (`/api/ai/*`), and the credits/Stripe routes (`/api/credits/*`, `/api/stripe/webhook`). Server-only modules live in `src/lib/server/`.
+Almost everything runs in the browser against Firebase. The only server code is the route gate (`src/proxy.ts`), `/api/session`, the AI assistant routes (`/api/ai/*`), the research source proxies (`/api/research/*`), and the credits/Stripe routes (`/api/credits/*`, `/api/stripe/webhook`). Server-only modules live in `src/lib/server/`.
 
 ## Project structure
 
@@ -54,10 +56,13 @@ src/
     (public)/        # tree/[treeId]/public
     api/session/     # UI gate cookie (verified | pending | cleared)
     api/ai/          # assistant + status (server-side, Firebase ID token required)
+    api/research/    # read-only proxies to public genealogy sources
     api/credits/     # balance, payment-intent, confirm
     api/stripe/      # signed webhook (payment_intent.succeeded)
   components/        # auth, credits, person, tree (incl. charts/ fan workspace + drawer), settings, ui, providers
   lib/
+    research/        # research engine, matching, journal, undo
+    geo/             # offline place lookup
     ai/              # assistant context, redaction, prompts, grounding, budget, handler (pure, testable)
     credits/         # packs, costs, payment verification, handlers
     server/          # server-only: ID-token verification, firebase-admin, usage + credit stores
@@ -70,7 +75,7 @@ src/
 scripts/             # gedcom:inspect, gedcom:synthetic, emulator:seed, e2e-seed (run with tsx)
 tests/e2e/           # Playwright suite
 tests/rules/         # Storage rules tests (Firebase emulators)
-docs/                # AI_ASSISTANT.md, PAYMENTS.md, ROADMAP.md
+docs/                # AI_ASSISTANT.md, PAYMENTS.md, RESEARCH.md, ROADMAP.md
 firestore.rules
 storage.rules
 firebase.json
@@ -113,6 +118,8 @@ NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=
 NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=
 NEXT_PUBLIC_FIREBASE_APP_ID=
 ```
+
+Optional, for FamilySearch research: `FAMILYSEARCH_CLIENT_ID`, plus `FAMILYSEARCH_ENV` and `FAMILYSEARCH_REDIRECT_URI` if needed ([how to get a key](docs/RESEARCH.md#connecting-familysearch)). Research with the other sources needs no keys.
 
 Optional, for the AI research assistant and credits. Names without `NEXT_PUBLIC_` are server-only; set them on the host and never commit them:
 
