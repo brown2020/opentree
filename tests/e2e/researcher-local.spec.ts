@@ -12,9 +12,11 @@ const peopleCount = (page: Page) => page.getByRole('button', { name: /^(Chart ce
 async function openPanel(page: Page) {
   const panel = page.locator('#research-panel');
   const grow = page.getByRole('button', { name: /Grow my tree|Researching/ });
-  await expect(panel.or(grow).first()).toBeVisible({ timeout: 20_000 });
-  if (!(await panel.isVisible())) await grow.click();
-  await expect(panel).toBeVisible();
+  // The page also opens the panel by itself while research is running, so a click can arrive second and close it.
+  await expect(async () => {
+    if (!(await panel.isVisible())) await grow.click({ timeout: 2000 });
+    await expect(panel).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 30_000 });
   return panel;
 }
 
