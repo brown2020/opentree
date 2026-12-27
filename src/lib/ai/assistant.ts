@@ -204,7 +204,7 @@ function isTimeout(error: unknown): boolean {
   return name === 'TimeoutError' || name === 'AbortError';
 }
 
-function mapError(error: unknown): AssistantResponse {
+export function mapError(error: unknown): AssistantResponse {
   if (isTimeout(error)) return fail(504, 'timeout', 'The AI model took too long to answer. Try again, or ask a narrower question.');
   const status = (error as { statusCode?: number })?.statusCode;
   const name = (error as { name?: string })?.name ?? '';

@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import type { UiCtx } from '@/lib/types/uiCtx';
 
 import { Button } from '@/components/ui/Button';
@@ -122,6 +123,7 @@ export function TreePageHeader({ ctx }: { ctx: UiCtx }) {
 
           {/* Action buttons */}
           {canEdit && displayPersons.length > 0 && <GrowButton treeId={treeId} className="h-9" />}
+          {canEdit && <Link href={`/tree/${treeId}/add`} className="inline-flex h-9 items-center rounded-lg border border-gray-300 px-3 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-800">Photos &amp; memories</Link>}
           {canEdit && (
           <Button onClick={() => setAddModalOpen(true)} size="sm">
             <svg

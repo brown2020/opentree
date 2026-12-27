@@ -37,8 +37,8 @@ export interface ResearcherView {
   undone: UndoResult | null;
 }
 
-interface ResearcherStore { views: Record<string, ResearcherView>; settings: ResearcherSettings | null }
-export const useResearcherStore = create<ResearcherStore>(() => ({ views: {}, settings: null }));
+interface ResearcherStore { views: Record<string, ResearcherView>; settings: ResearcherSettings | null; /** Someone just added, offered as the place to start. */ startWith: string | null }
+export const useResearcherStore = create<ResearcherStore>(() => ({ views: {}, settings: null, startWith: null }));
 
 interface Session {
   ctx: ResearchContext;

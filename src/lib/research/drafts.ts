@@ -37,7 +37,10 @@ export interface PersonDraft {
   ext: ExternalId;
   firstName: string;
   lastName: string;
+  maidenName?: string;
   gender: Gender;
+  /** Only a family adds living people; research never does. */
+  living?: boolean;
   birthDateText?: string;
   birthPlace?: string;
   deathDateText?: string;
@@ -48,6 +51,7 @@ export interface PersonDraft {
   facts: PersonFact[];
   citations: PersonCitation[];
   extra: PreservedTag[];
+  notes?: string[];
 }
 
 /** Stable document id, so the same external person can only ever be added once. */

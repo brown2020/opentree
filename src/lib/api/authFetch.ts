@@ -7,7 +7,7 @@ export async function authFetch(input: string, init: RequestInit = {}): Promise<
   const token = await auth?.currentUser?.getIdToken();
   const headers = new Headers(init.headers);
   if (token) headers.set('Authorization', `Bearer ${token}`);
-  if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+  if (typeof init.body === 'string' && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
   return fetch(input, { ...init, headers, cache: 'no-store' });
 }
 

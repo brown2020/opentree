@@ -185,8 +185,14 @@ export function DocumentList({ treeId, personId, treeOwnerId }: DocumentListProp
                       </>
                     )}
                   </div>
+                  {doc.description && (
+                    <details className="mt-1">
+                      <summary className="flex min-h-9 w-fit cursor-pointer items-center text-sm font-medium text-emerald-700 hover:underline dark:text-emerald-400">What it says</summary>
+                      <p className="mt-1 max-h-[32rem] overflow-y-auto whitespace-pre-wrap rounded-xl bg-gray-50 p-4 font-serif text-base leading-relaxed text-gray-900 dark:bg-gray-900 dark:text-gray-100">{doc.description}</p>
+                    </details>
+                  )}
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 self-start">
                   <a
                     href={doc.url}
                     target="_blank"

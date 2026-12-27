@@ -13,6 +13,7 @@ interface PhotoLightboxProps {
   onClose: () => void;
   onSetAsProfile: (photo: Photo) => void;
   onDelete: (photo: Photo) => void;
+  onRestore?: () => void;
   /** True while a modal opened from the viewer (e.g. delete confirmation) owns Escape and focus. */
   suspended?: boolean;
 }
@@ -23,6 +24,7 @@ export function PhotoLightbox({
   onClose,
   onSetAsProfile,
   onDelete,
+  onRestore,
   suspended = false,
 }: PhotoLightboxProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -121,7 +123,7 @@ export function PhotoLightbox({
             {error}
           </p>
         )}
-        <div className="mt-4 flex items-center justify-between gap-4">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
           <div className="text-white">
             {photo.caption && <p className="font-medium">{photo.caption}</p>}
             {dateValue && (
@@ -134,6 +136,7 @@ export function PhotoLightbox({
                 Set as Profile
               </Button>
             )}
+            {onRestore && photo.storagePath && <Button size="sm" variant="secondary" onClick={onRestore}>Restore</Button>}
             <Button size="sm" variant="danger" onClick={() => onDelete(photo)}>
               Delete
             </Button>

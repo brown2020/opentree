@@ -52,7 +52,9 @@ function StartBody({ treeId, index, persons, homeId, getLifespanLabel, onAddPers
   const [chosen, setChosen] = useState<string | null>(null);
   const [depth, setDepth] = useState<'quick' | 'standard' | 'deep'>('standard');
   const [question, setQuestion] = useState('');
-  const startId = chosen && index.byId.has(chosen) ? chosen : homeId;
+  const startWith = useResearcherStore((s) => s.startWith);
+  const wanted = chosen ?? startWith;
+  const startId = wanted && index.byId.has(wanted) ? wanted : homeId;
   const start = startId ? index.byId.get(startId) : undefined;
   const name = start ? `${start.firstName} ${start.lastName}`.trim() : null;
   const line = useMemo(() => (startId ? seedTasks(index, startId, new Map()) : []), [index, startId]);

@@ -49,13 +49,14 @@ const WORKSPACE_VIEWS = new Set<ViewMode>(['fan', 'map', 'discoveries']);
 /** Above this size the all-in-one connected view is limited to the root's neighborhood. */
 const LARGE_TREE = 300;
 
-/** True once if the address asks for this, so a reload does not do it again. */
-function takeParam(name: string): boolean {
+/** What the address asks for, once, so a reload does not do it again. */
+function takeParam(name: string): string | null {
   const url = new URL(window.location.href);
-  if (!url.searchParams.has(name)) return false;
+  const value = url.searchParams.get(name);
+  if (value === null) return null;
   url.searchParams.delete(name);
   window.history.replaceState(window.history.state, '', url);
-  return true;
+  return value || '1';
 }
 
 export default function TreePage() {
@@ -132,6 +133,12 @@ export default function TreePage() {
       })
       .catch(() => undefined);
   }, [treeId, ownerId, user, canEdit, treeLoaded, setPanelOpen]);
+  useEffect(() => {
+    const startWith = canEdit && treeLoaded ? takeParam('research') : null;
+    if (!startWith) return;
+    useResearcherStore.setState({ startWith });
+    setPanelOpen(true);
+  }, [canEdit, treeLoaded, setPanelOpen]);
   const aiWorking = useResearcherStore((s) => isActive(s.views[treeId]?.data?.view));
   useEffect(() => { if (aiWorking) setPanelOpen(true); }, [aiWorking, setPanelOpen]);
   const effectiveRoot = rootPersonId || tree?.rootPersonId || null;

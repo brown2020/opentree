@@ -6,10 +6,11 @@ import type { RelationshipDraft } from './engine';
 import type { ProfileValues } from './fill';
 import type { JournalEntry } from './journal';
 
-/** Which researcher wrote a journal entry. Each keeps its own runs and its own undo. */
-export type JournalKind = 'research' | 'ai-research';
+/** What wrote a journal entry: a researcher, or the family adding what it has. Each keeps its own runs and its own undo. */
+export type JournalKind = 'research' | 'ai-research' | 'family-papers';
+const PREFIX: Record<JournalKind, string> = { research: 'research', 'ai-research': 'ai', 'family-papers': 'family' };
 
-export const journalDocId = (kind: JournalKind, runId: string, part: string | number) => `${kind === 'research' ? 'research' : 'ai'}-${runId}-${part}`;
+export const journalDocId = (kind: JournalKind, runId: string, part: string | number) => `${PREFIX[kind]}-${runId}-${part}`;
 
 type Data = Record<string, unknown>;
 const toDate = (value: unknown): Date | null =>
@@ -27,7 +28,7 @@ export function profileValues(data: Data = {}): ProfileValues {
 
 export const genealogyValues = (data: Data | undefined): PersonGenealogy => ({ ...EMPTY_GENEALOGY, ...(data as Partial<PersonGenealogy> | undefined) });
 
-export const publicData = (p: PersonDraft) => ({ firstName: p.firstName, lastName: p.lastName, gender: p.gender, isLiving: false });
+export const publicData = (p: PersonDraft) => ({ firstName: p.firstName, lastName: p.lastName, gender: p.gender, isLiving: p.living ?? false });
 
 /**
  * Research drafts as Firestore documents. The browser and the server use
@@ -41,7 +42,7 @@ export function createRecords<T>(timestamp: { fromDate(date: Date): T }) {
   return {
     toProfileWrite: (values: Partial<ProfileValues>): Data => Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v instanceof Date ? timestamp.fromDate(v) : v])),
     profileData: (treeId: string, p: PersonDraft) => ({
-      treeId, middleName: null, maidenName: null,
+      treeId, middleName: null, maidenName: p.maidenName ?? null,
       birthDate: dateOf(p.birthDateText), birthDateText: p.birthDateText ?? null, birthPlace: p.birthPlace ?? null,
       deathDate: dateOf(p.deathDateText), deathDateText: p.deathDateText ?? null, deathPlace: p.deathPlace ?? null,
       bio: p.bio ?? null, profilePhotoUrl: null, places: p.places, altNames: p.altNames,

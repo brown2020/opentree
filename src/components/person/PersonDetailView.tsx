@@ -18,7 +18,7 @@ export function PersonDetailView({ ctx }: { ctx: UiCtx }) {
       <PersonDetailHeader ctx={ctx} />
       <PersonOverviewTab ctx={ctx} />
       {showFullDetails && activeTab === 'photos' && tree && (
-        <PhotoGallery treeId={treeId} personId={personId} treeOwnerId={tree.userId} />
+        <PhotoGallery treeId={treeId} personId={personId} treeOwnerId={tree.userId} canRestore={canEdit} />
       )}
 
       {showFullDetails && activeTab === 'documents' && tree && (

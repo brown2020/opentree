@@ -13,7 +13,7 @@ function PersonPhotosContent() {
   const personId = params.personId as string;
   const treeId = searchParams.get('tree');
 
-  const { person, tree, canViewFull, loading } = useViewerPerson(treeId, personId);
+  const { person, tree, canViewFull, canEdit, loading } = useViewerPerson(treeId, personId);
 
   if (loading) {
     return (
@@ -57,7 +57,7 @@ function PersonPhotosContent() {
         Photos of {person.firstName} {person.lastName}
       </h1>
 
-      <PhotoGallery treeId={treeId} personId={personId} treeOwnerId={tree.userId} />
+      <PhotoGallery treeId={treeId} personId={personId} treeOwnerId={tree.userId} canRestore={canEdit} />
     </div>
   );
 }

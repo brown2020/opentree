@@ -1,4 +1,4 @@
-import type { PersonFact, PersonGenealogy } from '@/lib/types/genealogy';
+import type { PersonCitation, PersonFact, PersonGenealogy } from '@/lib/types/genealogy';
 import { parseGedcomDate, gedcomDateToJsDate, jsDateToGedcom } from '@/lib/gedcom/date';
 import type { PersonDraft } from './drafts';
 import { fingerprint, type FilledPerson } from './journal';
@@ -22,6 +22,9 @@ export interface FillResult {
   genealogy: PersonGenealogy | null;
   filled: FilledPerson;
 }
+
+/** Family papers have no address, so their citations go by source. */
+const citationKey = (c: PersonCitation) => c.url ?? (c.sourceId ? `source:${c.sourceId}` : '');
 
 const dateKey = (date: Date | null, text: string | null) => text ?? (date ? jsDateToGedcom(date) : '');
 
@@ -74,11 +77,14 @@ export function planFill(personId: string, current: ProfileValues, genealogy: Pe
   const extra = (draft.extra ?? []).filter((t) => !genealogy.extra.some((g) => g.t === t.t && g.v === t.v));
   if (extra.length > 0) set.extra = JSON.stringify(extra.map((t) => t.v));
 
-  const changed = facts.length > 0 || citations.length > 0 || extra.length > 0;
+  const notes = (draft.notes ?? []).filter((n) => !genealogy.notes.includes(n));
+  if (notes.length > 0) set.notes = JSON.stringify(notes.map(fingerprint));
+
+  const changed = facts.length > 0 || citations.length > 0 || extra.length > 0 || notes.length > 0;
   return {
     profile,
-    genealogy: changed ? { ...genealogy, facts: [...genealogy.facts, ...facts], citations: [...genealogy.citations, ...citations], extra: [...genealogy.extra, ...extra] } : null,
-    filled: { id: personId, set, facts: facts.map((f) => f.id), citations: citations.map((c) => c.url ?? '').filter(Boolean) },
+    genealogy: changed ? { ...genealogy, facts: [...genealogy.facts, ...facts], citations: [...genealogy.citations, ...citations], extra: [...genealogy.extra, ...extra], notes: [...genealogy.notes, ...notes] } : null,
+    filled: { id: personId, set, facts: facts.map((f) => f.id), citations: citations.map(citationKey).filter(Boolean) },
   };
 }
 
@@ -86,7 +92,7 @@ export function planFill(personId: string, current: ProfileValues, genealogy: Pe
 export function planUnfill(current: ProfileValues, genealogy: PersonGenealogy | null, filled: FilledPerson): { profile: Partial<ProfileValues>; genealogy: PersonGenealogy | null } {
   const profile: Partial<ProfileValues> = {};
   for (const [field, print] of Object.entries(filled.set)) {
-    if (field === 'extra') continue;
+    if (field === 'extra' || field === 'notes') continue;
     if (field === 'places') {
       const ours = new Set(JSON.parse(print) as string[]);
       profile.places = current.places.filter((p) => !ours.has(p));
@@ -101,12 +107,14 @@ export function planUnfill(current: ProfileValues, genealogy: PersonGenealogy | 
   const facts = new Set(filled.facts);
   const urls = new Set(filled.citations);
   const ids = new Set(filled.set.extra ? (JSON.parse(filled.set.extra) as string[]) : []);
+  const notes = new Set(filled.set.notes ? (JSON.parse(filled.set.notes) as string[]) : []);
   return {
     profile,
     genealogy: {
       ...genealogy,
+      notes: genealogy.notes.filter((n) => !notes.has(fingerprint(n))),
       facts: genealogy.facts.filter((f) => !facts.has(f.id)),
-      citations: genealogy.citations.filter((c) => !c.url || !urls.has(c.url)),
+      citations: genealogy.citations.filter((c) => !urls.has(citationKey(c))),
       extra: genealogy.extra.filter((t) => !(t.t === 'EXID' && t.v && ids.has(t.v))),
     },
   };

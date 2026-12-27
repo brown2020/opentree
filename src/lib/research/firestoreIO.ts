@@ -105,7 +105,7 @@ export function createFirestoreIO(ctx: ResearchContext, tree: TreeCopyHandle, ki
       for (const p of create) {
         tx.set(personRef(treeId, p.id), { ...publicData(p), createdAt: stamp, updatedAt: stamp });
         tx.set(profileRef(treeId, p.id), { ...profileData(treeId, p), updatedAt: stamp });
-        tx.set(genealogyDoc(treeId, p.id), { ...stripUndefined({ ...EMPTY_GENEALOGY, facts: p.facts, citations: p.citations, extra: p.extra }), updatedAt: stamp });
+        tx.set(genealogyDoc(treeId, p.id), { ...stripUndefined({ ...EMPTY_GENEALOGY, facts: p.facts, citations: p.citations, extra: p.extra, notes: p.notes ?? [] }), updatedAt: stamp });
       }
       for (const r of relate) tx.set(relRef(treeId, r.id), { ...relData(r), createdAt: stamp });
       step.fill.forEach((f, i) => {
@@ -263,7 +263,7 @@ export async function undoRun(ctx: ResearchContext, run: RunState, tree: TreeCop
   const photos = run.photos.filter((p) => !keep.has(p.personId));
   const groups: DocumentReference[][] = [
     ...dropRels.map((r) => [relRef(treeId, r.id)]),
-    ...photos.map((p) => [treeDoc(treeId, 'persons', p.personId, 'photos', p.photoId)]),
+    ...photos.map((p) => [treeDoc(treeId, 'persons', p.personId, p.folder ?? 'photos', p.photoId)]),
     ...removing.map((id) => [profileRef(treeId, id), genealogyDoc(treeId, id), personRef(treeId, id)]),
   ];
   await Promise.all(photos.map((p) => deleteFile(p.path).catch(() => undefined)));

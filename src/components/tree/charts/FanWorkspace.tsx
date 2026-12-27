@@ -178,6 +178,7 @@ export function FanWorkspace({
       </div>
       <div id="fan-menu" popover="auto" className={styles.menu} onClick={(event) => event.currentTarget.hidePopover()}>
         <Link href="/dashboard">Dashboard</Link>
+        {canEdit && <Link href={`/tree/${tree.id}/add`}>Add photos, letters &amp; memories</Link>}
         {tree.rootPersonId && tree.rootPersonId !== rootId && index.byId.has(tree.rootPersonId) && (
           <button type="button" onClick={() => onCenter(tree.rootPersonId!)}>
             Return to home person

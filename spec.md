@@ -62,6 +62,7 @@ OpenTree is a fully client-rendered Next.js app. Users authenticate via Firebase
 | Email link (passwordless) | ✅ | Email stored in localStorage for return trip |
 | Password reset | ✅ | |
 | AI researcher | ✅ | An autonomous researcher for owners and editors: searches the web, reads pages, books, and scans, follows several branches at once, and has a second model challenge each find. Well-supported people, links, and facts are saved with the quoted source; probable and possible leads stay outside the tree until someone adds them. Runs on the server after the page closes, within a credit limit chosen per run. Undo (see `docs/AI_RESEARCHER.md`) |
+| Photos, letters and memories | ✅ | Drop in photos, papers, and typed or spoken memories: transcribed, translated, and matched to the tree, then reviewed before anything is saved. Originals are kept, photo restoration makes a separate copy, and undo takes it all back (see `docs/FAMILY_MATERIAL.md`) |
 | Free family search | ✅ | One button climbs the tree in parallel through Wikidata, Open Archives, Wikipedia, Wikimedia Commons and the Internet Archive. Cited people, links, facts, biographies and portraits are saved as they are found; uncertain matches wait for review. Pause, resume after reload, undo. FamilySearch is built but needs an approved key (see `docs/RESEARCH.md`) |
 | First tree | ✅ | Sketch a family on a chart, start from a famous family, or import a GEDCOM; research starts at once |
 | Family map | ✅ | Birthplaces and journeys by generation on a zoomable map with a time slider; places are looked up offline |
@@ -376,13 +377,27 @@ Ordered by product impact and dependency. Each item is sized for one focused com
 
 ---
 
+### Milestone 14: Bring everything the family has ✅ DONE
+
+**User value:** Empty the box of photos and letters, or just talk, and see it become part of the tree.
+
+**Acceptance criteria:**
+- Text, speech, photos, letters, certificates, and hand-drawn trees go in together, in any language
+- Every person, fact, and link shows the words it came from; nothing is saved before someone has reviewed it
+- Originals are kept unchanged; restored photos are separate, labeled copies
+- Nobody in a photo is identified by their face
+
+**Implementation note (Dec 2026):** `src/lib/intake/`, `src/lib/server/family/`, `src/components/intake/`. See `docs/FAMILY_MATERIAL.md`. Recordings are not stored, because the deployed Storage rules accept only images and PDFs; the family can download them.
+
+---
+
 ## Out of scope
 
 These are intentionally **not** on the roadmap (see `competitor-analysis.md` for rationale):
 
 - Hosting our own historical records database (research reads public sources instead; see `docs/RESEARCH.md`)
 - DNA testing / matching
-- AI photo recognition
+- Recognizing who is in a photo from their face
 - Native mobile apps (responsive web is sufficient for now)
 - Newspapers.com / paid archive integrations
 
@@ -396,6 +411,7 @@ These are intentionally **not** on the roadmap (see `competitor-analysis.md` for
 | [docs/PAYMENTS.md](./docs/PAYMENTS.md) | AI credits, Stripe setup, webhook, and test steps |
 | [docs/AI_ASSISTANT.md](./docs/AI_ASSISTANT.md) | AI assistant setup, env vars, spend cap, privacy, and testing |
 | [docs/AI_RESEARCHER.md](./docs/AI_RESEARCHER.md) | AI researcher: how it decides, costs, safety, and setup |
+| [docs/FAMILY_MATERIAL.md](./docs/FAMILY_MATERIAL.md) | Adding photos, papers, and memories; photo restoration; costs and privacy |
 | [docs/RESEARCH.md](./docs/RESEARCH.md) | Free search engine, sources, FamilySearch setup, and data credits |
 | [docs/ROADMAP.md](./docs/ROADMAP.md) | Gap analysis vs Ancestry and MyHeritage, and the ordered roadmap |
 | [competitor-analysis.md](./competitor-analysis.md) | Archived Ancestry.com market research |

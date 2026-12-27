@@ -19,6 +19,8 @@ export interface ResearcherConfig extends AiConfig {
   checkerModel: string;
   documentModel: string;
   searchModel: string;
+  transcriptionModel: string;
+  imageModel: string;
   creditsPerUsd: number;
 }
 
@@ -31,6 +33,8 @@ export function getResearcherConfig(env: Env = process.env): ResearcherConfig {
     checkerModel: env.AI_RESEARCH_CHECK_MODEL?.trim() || 'openai/gpt-6.1-terra',
     documentModel: env.AI_DOCUMENT_MODEL?.trim() || 'google/gemini-3.8-flash',
     searchModel: env.AI_SEARCH_MODEL?.trim() || 'openai/gpt-6-luna',
+    transcriptionModel: env.AI_TRANSCRIPTION_MODEL?.trim() || 'openai/gpt-transcribe',
+    imageModel: env.AI_IMAGE_MODEL?.trim() || 'google/gemini-nano-banana-3',
     creditsPerUsd: Number.isFinite(rate) && rate > 0 ? rate : DEFAULT_CREDITS_PER_USD,
   };
 }

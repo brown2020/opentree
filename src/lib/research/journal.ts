@@ -41,7 +41,8 @@ export interface AddedPerson {
 /** Fields research filled in, with a fingerprint of the value it wrote, so undo never removes a later edit. */
 export interface FilledPerson { id: string; set: Record<string, string>; facts: string[]; citations: string[] }
 
-export interface StoredPhoto { personId: string; photoId: string; path: string }
+/** A file kept with a person, as a photo unless it says otherwise. */
+export interface StoredPhoto { personId: string; photoId: string; path: string; folder?: 'documents' }
 
 export interface Review {
   id: string;

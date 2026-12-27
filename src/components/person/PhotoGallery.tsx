@@ -7,6 +7,7 @@ import { ConfirmModal } from '@/components/ui/Modal';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { ErrorAlert } from '@/components/ui/ErrorAlert';
 import { PhotoLightbox } from '@/components/person/PhotoLightbox';
+import { PhotoRestore } from '@/components/person/PhotoRestore';
 import { usePhotos } from '@/lib/hooks/usePhotos';
 import { summarizeUploadFailures, uploadErrorMessage } from '@/lib/utils/mediaUpload';
 import { isRenderableImageUrl } from '@/lib/utils/imageUrl';
@@ -16,9 +17,11 @@ interface PhotoGalleryProps {
   treeId: string;
   personId: string;
   treeOwnerId: string;
+  /** Owners and editors can have a repaired copy made. */
+  canRestore?: boolean;
 }
 
-export function PhotoGallery({ treeId, personId, treeOwnerId }: PhotoGalleryProps) {
+export function PhotoGallery({ treeId, personId, treeOwnerId, canRestore = false }: PhotoGalleryProps) {
   const { photos, loading, upload, remove, setAsProfile } = usePhotos(
     treeId,
     personId,
@@ -28,6 +31,7 @@ export function PhotoGallery({ treeId, personId, treeOwnerId }: PhotoGalleryProp
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [selectedPhoto, setSelectedPhoto] = useState<Photo | null>(null);
   const [deletePhoto, setDeletePhoto] = useState<Photo | null>(null);
+  const [restoring, setRestoring] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [viewerError, setViewerError] = useState<string | null>(null);
 
@@ -48,6 +52,7 @@ export function PhotoGallery({ treeId, personId, treeOwnerId }: PhotoGalleryProp
   };
 
   const closeViewer = () => {
+    setRestoring(false);
     setSelectedPhoto(null);
     setViewerError(null);
   };
@@ -163,8 +168,13 @@ export function PhotoGallery({ treeId, personId, treeOwnerId }: PhotoGalleryProp
           onClose={closeViewer}
           onSetAsProfile={handleSetAsProfile}
           onDelete={setDeletePhoto}
-          suspended={!!deletePhoto}
+          suspended={!!deletePhoto || restoring}
+          onRestore={canRestore ? () => setRestoring(true) : undefined}
         />
+      )}
+
+      {selectedPhoto && restoring && (
+        <PhotoRestore photo={selectedPhoto} treeId={treeId} onClose={() => setRestoring(false)} onKeep={async (file, caption) => { await upload(file, { caption, isProfilePhoto: false }); closeViewer(); }} />
       )}
 
       <ConfirmModal

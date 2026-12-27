@@ -81,7 +81,12 @@ export function StartFamily({ onEmptyTree }: { onEmptyTree: () => void }) {
         </div>
       </form>
 
-      <section className="mt-16">
+      <p className="mt-6 text-[15px] leading-relaxed text-gray-700 dark:text-gray-300">
+        Rather start from photos, letters, or a story?{' '}
+        <TextButton disabled={!!busy} onClick={() => void make('material', async (userId) => `/tree/${await createTree(userId, { name: 'My Family Tree', description: '' })}/add`)}>Add what you have</TextButton>
+      </p>
+
+      <section className="mt-14">
         <h2 className="text-3xl tracking-tight text-gray-900 dark:text-gray-100">Or watch a famous family grow</h2>
         <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-gray-600 dark:text-gray-300">
           These lines are well documented, so the tree fills in while you look.

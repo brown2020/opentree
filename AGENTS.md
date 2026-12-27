@@ -173,6 +173,7 @@ Almost the entire app is client-side. Server code is limited to:
 - `src/proxy.ts`: cookie-based route redirects
 - `src/app/api/session`: sets the UI gate cookie
 - `src/app/api/ai/assistant` and `src/app/api/ai/status`: the AI research assistant. These verify the Firebase ID token (`src/lib/server/verifyIdToken.ts`, using jose, not firebase-admin/auth, which crashes on Vercel), allow only tree owners and editors, load and redact tree data server-side, and enforce the monthly AI budget and rate limits in the admin-only `aiUsage` collection
+- `src/app/api/ai/family`: reads photos, papers, and recordings a family adds, and restores photos (`docs/FAMILY_MATERIAL.md`). It stores nothing; the browser saves what the user approved
 - `src/app/api/ai/researcher` and `src/app/api/queues/ai-research`: the AI researcher. The worker writes to trees with the Admin SDK, so it re-checks edit access before each save; models see no living people and no FamilySearch data; pages are only read through `src/lib/server/researcher/safeFetch.ts`
 - `src/app/api/credits`, `src/app/api/credits/payment-intent`, `src/app/api/credits/confirm`, and `src/app/api/stripe/webhook`: AI credits and Stripe payments (BotMuseum's pattern; see `docs/PAYMENTS.md`). Credits are granted only from a verified Stripe PaymentIntent, idempotently by PaymentIntent ID, and only the server writes balances
 - `src/app/api/research/`: read-only lookups in public genealogy sources, and FamilySearch sign-in. Signed-in users only, rate limited, fixed host list in `src/lib/server/research/http.ts`; never accept a URL from the caller
@@ -299,3 +300,21 @@ Stop and report (do not guess) when:
 ## Product planning
 
 See `spec.md` for current state, known gaps, and the ordered product roadmap.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->
