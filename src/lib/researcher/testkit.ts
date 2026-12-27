@@ -34,7 +34,7 @@ export function reviewer(verdict: Verdict | ((prompt: string) => Verdict), extra
     doGenerate: async ({ prompt }) => {
       const v = typeof verdict === 'string' ? verdict : verdict(JSON.stringify(prompt));
       return {
-        content: [{ type: 'text' as const, text: JSON.stringify({ counterargument: '', verdict: v, unsupported_facts: [], conflicts: [], explanation: `Reviewed: ${v}.`, would_settle: v === 'supported' ? '' : 'A baptism record.', ...extra }) }],
+        content: [{ type: 'text' as const, text: JSON.stringify({ counterargument: '', verdict: v, unsupported_facts: [], conflicts: [], other_differences: [], explanation: `Reviewed: ${v}.`, would_settle: v === 'supported' ? '' : 'A baptism record.', ...extra }) }],
         finishReason: { unified: 'stop' as const, raw: undefined }, usage: usage(2000, 200), warnings: [],
       };
     },

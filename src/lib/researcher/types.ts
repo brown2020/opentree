@@ -75,6 +75,8 @@ export interface Finding {
   /** What the second check said. */
   check: string;
   conflicts: string[];
+  /** Where the sources differ without putting it in doubt. */
+  remarks?: string[];
   /** What would settle it, for leads. */
   needs?: string;
 }
@@ -86,7 +88,7 @@ export interface ResearchTask {
   gen: number;
   state: 'todo' | 'doing' | 'done' | 'stalled';
   attempt: number;
-  /** 0: the direct line, parents unknown. 1: the direct line. 2: brothers, sisters, and in-laws. */
+  /** 0: the direct line, parents unknown. 1: the direct line. 2: in-laws, brothers and sisters, and their ancestors. 3: descendants of the direct line, and their families. */
   rank: number;
   /** What to try this time, from the previous attempt or an open lead. */
   angle?: string;

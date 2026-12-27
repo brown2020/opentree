@@ -4,20 +4,20 @@ Press **Grow my tree** and choose **AI researcher**. A strong model works throug
 
 ## What happens in a run
 
-1. **Pick who to research.** Deceased people nearest the chosen person come first. Three are researched at a time, and everyone found joins the list.
+1. **Pick who to research.** The direct line back comes first, then the families married into, then brothers, sisters, and children. Three people are researched at a time, and everyone found joins the list.
 2. **Research one person.** The model gets what the tree says about them, name variants (spellings, translations, Americanized forms), and the archives that suit their country and period. Its tools: web search, the open sources in [RESEARCH.md](RESEARCH.md), open a page, search inside a long book, and read a scan.
 3. **Propose.** A proposal must quote the source word for word. Code checks that the quote is really on the page, that it names the person, that each date and place appears in the source, that the ages are possible, and that nobody could be living.
-4. **Challenge.** The checking model sees the source text, not the researcher's reasoning as fact, and has to look for what is wrong with the link.
+4. **Challenge.** The checking model sees the source text, not the researcher's reasoning as fact, and has to look for what is wrong with the link. Small differences between books, such as a day or a misprint, are noted on the saved link and do not hold it back.
 5. **Decide.**
 
 | Result | What happens |
 |---|---|
-| Supported by the source, and nothing conflicts | Saved to the tree with the quote, the link, and the reason |
-| Likely, or only another family tree or a search excerpt says so, or it conflicts with a date in the tree | **Probable** lead, outside the tree |
+| Supported by the source, and nothing puts the link in doubt | Saved to the tree with the quote, the link, and the reason |
+| Likely, or only another family tree or a single search excerpt says so, or it conflicts with a date in the tree | **Probable** lead, outside the tree |
 | Doubtful, or the tree already has a different parent | **Possible** lead, outside the tree |
 | Contradicted, or the quote is not in the source | Dropped |
 
-A lead joins the tree only when a family member presses **Add to the tree**. A dismissed lead is not offered again, and a person you delete is not added back. When a person yields nothing, they get a second attempt with a different idea, and the other branches carry on. **Undo** removes what a run added and keeps anything you have edited since.
+A lead joins the tree only when a family member presses **Add to the tree**. A dismissed lead is not offered again, and a person you delete is not added back. Before adding anyone, code looks for the same person already there by another route, such as a wife's child who is not yet joined to her husband, so that branches meet instead of doubling. When a person yields nothing, they get a second attempt with a different idea, and the other branches carry on. **Undo** removes what a run added and keeps anything you have edited since.
 
 ## After the page closes
 

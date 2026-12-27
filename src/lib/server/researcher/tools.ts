@@ -31,11 +31,10 @@ async function searchWeb(query: { objective: string; queries: string[] }, config
     const output = call.output as { results?: { url: string; title?: string | null; publish_date?: string | null; excerpts?: string[] }[]; error?: unknown; message?: string };
     if (!output.results) throw new Error('The web search is not answering just now.');
     for (const r of output.results) {
-      let host: string;
-      try { host = new URL(r.url).hostname; } catch { continue; }
-      if (isOffLimits(host)) continue;
+      const url = URL.parse(r.url);
+      if (!url || !/^https?:$/.test(url.protocol) || /[\s<>]/.test(r.url) || isOffLimits(url.hostname)) continue;
       const text = cleanText((r.excerpts ?? []).join('\n')).slice(0, 1200);
-      if (text) hits.push({ url: r.url, title: cleanText(r.title ?? host).slice(0, 200), text, ...(r.publish_date ? { date: r.publish_date } : {}) });
+      if (text) hits.push({ url: url.href, title: cleanText(r.title ?? url.hostname).slice(0, 200), text, ...(r.publish_date ? { date: r.publish_date } : {}) });
     }
   }
   return hits;

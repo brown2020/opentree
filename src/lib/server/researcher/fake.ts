@@ -62,7 +62,7 @@ export function fakeChecker() {
       await wait(pace() / 2, abortSignal);
       const mother = /was the mother of/.test(JSON.stringify(prompt));
       const text = JSON.stringify({
-        counterargument: 'Test check.', verdict: mother ? 'likely' : 'supported', unsupported_facts: [], conflicts: [],
+        counterargument: 'Test check.', verdict: mother ? 'likely' : 'supported', unsupported_facts: [], conflicts: [], other_differences: [],
         explanation: mother ? 'Test check: she is named in the household, but not as the mother.' : 'Test check: the passage names both people and how they were related.',
         would_settle: mother ? 'A birth or baptism record naming both parents.' : '',
       });

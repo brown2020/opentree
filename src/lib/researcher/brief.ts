@@ -64,6 +64,7 @@ export function buildBrief({ index, subjectId, genealogy, now = new Date() }: Br
     ...group('parent', parents),
     ...group('spouse', index.spouses.get(subjectId) ?? []),
     ...group('child', index.children.get(subjectId) ?? []),
+    ...group("wife's or husband's child, not yet joined to T1", (index.spouses.get(subjectId) ?? []).flatMap((id) => index.children.get(id) ?? []).filter((id) => !(index.children.get(subjectId) ?? []).includes(id))),
     ...group('brother or sister', siblingsOf(index, subjectId)),
     ...group('grandparent', parents.flatMap((id) => (index.parents.get(id) ?? []).map((p) => p.id))),
   ];

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { childOf, person } from '@/lib/research/testkit';
 import { runSlice, type SliceDeps } from './run';
+import { rankOf } from './tasks';
 import { foldResearcher } from './journal';
 import { finish, library, memoryRun, memoryUsage, reviewer, runRecord, scripted, task, type MemoryRun } from './testkit';
 
@@ -52,6 +53,24 @@ describe('AI research run', () => {
     const view = foldResearcher(memory.entries, []);
     expect(view.leads).toHaveLength(1);
     expect(view.leads[0].finding).toMatchObject({ grade, relation: 'father', needs: 'A baptism record.' });
+  });
+
+  it('saves a sound find whose sources differ on something else, and says where they differ', async () => {
+    const memory = memoryRun(runRecord([task('asa', 'Asa Fennimore')]), [asa()]);
+    await runSlice('w1', deps(memory, { checker: { id: 'c', model: reviewer('supported', { other_differences: ['Another book has him die in Oakford.'] }) } }));
+    expect(names(memory)).toEqual(['Asa Fennimore', 'Joel Fennimore']);
+    expect(memory.tree.relationships[0].notes?.join(' ')).toContain('Another book has him die in Oakford.');
+    const doubted = memoryRun(runRecord([task('asa', 'Asa Fennimore')]), [asa()]);
+    await runSlice('w1', deps(doubted, { checker: { id: 'c', model: reviewer('supported', { conflicts: ['This Asa had another father.'] }) } }));
+    expect(names(doubted)).toEqual(['Asa Fennimore']);
+  });
+
+  it('follows the direct line back before children and side branches', () => {
+    expect(rankOf('father', 1)).toBe(0);
+    expect(rankOf('mother', 2)).toBe(2);
+    expect(rankOf('spouse', 0)).toBe(2);
+    expect(rankOf('child', 0)).toBe(3);
+    expect(rankOf('father', 3)).toBe(3);
   });
 
   it('drops what the second reader contradicts, and saves nothing when it cannot be asked', async () => {

@@ -36,6 +36,14 @@ export function quoteAppears(text: string, quote: string): boolean {
   return true;
 }
 
+/** Whether two quotes come from one passage, such as a family's entry in a town history. */
+export function sameEntry(text: string, a: string, b: string, within = 3000): boolean {
+  const haystack = normalize(text);
+  const find = (quote: string) => haystack.indexOf(normalize(quote.split(/…|\.{3}/).find((p) => normalize(p).length > 3) ?? quote));
+  const [from, to] = [find(a), find(b)].sort((x, y) => x - y);
+  return from >= 0 && to - from <= within && !haystack.slice(from, to).includes(normalize(GAP));
+}
+
 /** The passage around a quote, for the second reader to judge it in context. */
 export function around(text: string, quote: string, radius = 700): string {
   const first = quote.split(/…|\.{3}/).map((p) => p.trim()).find((p) => p.length > 3) ?? quote;

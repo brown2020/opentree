@@ -10,7 +10,7 @@ import { buildBrief } from './brief';
 import { checkFinding } from './check';
 import { assessProposal, findingLife, findingLine, findingName, findingStep, type AssessContext, type Proposal, type StepSource } from './findings';
 import { createMeter, type Meter } from './meter';
-import { nextTask, queueTask, retryTask, taskFor } from './tasks';
+import { nextTask, queueTask, rankOf, retryTask, taskFor } from './tasks';
 import type { AiEntry, Finding, Grade, ReadSource, ResearchTask, RunReason, RunRecord } from './types';
 
 /**
@@ -140,7 +140,7 @@ export async function runSlice(leaseId: string, deps: SliceDeps): Promise<SliceR
         const conflicts = [...new Set([...again.finding.conflicts, ...check.conflicts])];
         const judged = check.grade as Grade;
         const grade: Grade = conflicts.length > 0 && judged === 'confirmed' ? 'probable' : judged;
-        const finding: Finding = { ...again.finding, facts: check.facts, conflicts, grade, check: check.explanation, ...(check.needs && grade !== 'confirmed' ? { needs: check.needs } : {}) };
+        const finding: Finding = { ...again.finding, facts: check.facts, conflicts, grade, check: check.explanation, ...(check.remarks.length ? { remarks: check.remarks } : {}), ...(check.needs && grade !== 'confirmed' ? { needs: check.needs } : {}) };
         const placement = again.placement;
         const base = { runId: run.runId, seq: nextSeq(), userId: run.userId };
         if (grade !== 'confirmed') {
@@ -162,8 +162,8 @@ export async function runSlice(leaseId: string, deps: SliceDeps): Promise<SliceR
         if (!ref) { ref = `T${refs.size + 1}`; refs.set(ref, personId); known.push(`${ref} added just now: ${findingName(finding)} ${findingLife(finding)}, ${finding.relation} of ${finding.subjectName}`); }
         const person = state.index().byId.get(personId);
         if (person && finding.relation) {
-          const parent = finding.relation === 'father' || finding.relation === 'mother';
-          queueTask(run.tasks, taskFor(person, task.gen + (parent ? 1 : finding.relation === 'child' ? -1 : 0), parent && task.rank < 2 ? 0 : 2));
+          const gen = task.gen + (finding.relation === 'child' ? -1 : finding.relation === 'spouse' ? 0 : 1);
+          queueTask(run.tasks, taskFor(person, gen, rankOf(finding.relation, task.rank)));
         }
         void save();
         return finding.relation

@@ -17,6 +17,12 @@ describe('what the panel shows', () => {
     expect(state.findings).toEqual([]);
   });
 
+  it('shows a relative once, and not at all when saved or turned down under another spelling', () => {
+    const child = (id: string, given: string, birthDate?: string): Finding => finding(id, { relation: 'child', person: { given, surname: 'Fennimore', gender: 'unknown', birthDate, altNames: [] } });
+    const entries = [begun, entry(2, { lead: child('a', 'Joel', '1820') }), entry(3, { lead: child('b', 'Joel') }), entry(4, { lead: child('c', 'Pearl', '1822') }), entry(5, { finding: child('d', 'Pearl Ann', '1822'), placement: { newId: 'x' } }), entry(6, { lead: child('e', 'Hugh', '1825') }), entry(7, { lead: child('f', 'Hugh', '1840') }), entry(8, { resolved: [{ id: 'e', accepted: false }] })];
+    expect(foldResearcher(entries, [view('r1', 1)]).leads.map((l) => l.finding.person!.given)).toEqual(['Hugh', 'Joel']);
+  });
+
   it('forgets everything from a run that was undone', () => {
     const entries = [begun, entry(2, { lead: finding('a') }), entry(3, { finding: finding('b'), placement: { newId: 'x' } }), entry(4, { k: 'undone' } as Partial<AiEntry>)];
     const state = foldResearcher(entries, [view('r1', 1)]);

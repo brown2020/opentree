@@ -55,7 +55,7 @@ HOW TO WORK
 - Search results are only leads. Open the page or book and read the passage. In long books, pass "find" with the surname or full name to jump to it.
 - Read scans and pages in other languages in the original, and translate what matters.
 - When one route gives nothing, change something: another spelling, another record type, a relative, a neighbouring place. Do not repeat a search that already failed.
-- Follow the family: a source that names one parent usually names the other, the children, and the place they came from. Propose each of them.
+- Follow the family: a source that names one parent usually names the other, the children, and the place they came from. Propose each of them. For a child, always give other_parent when the source names both parents.
 - Propose as soon as you have the evidence, one relative or one set of facts at a time. Then keep going.
 
 WHAT COUNTS AS EVIDENCE

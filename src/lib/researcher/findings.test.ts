@@ -82,6 +82,37 @@ describe('checking a proposal', () => {
     expect(step.fill[0].personId).toBe('joel');
   });
 
+  it('recognizes relatives another branch has already added', () => {
+    const wife = person('wife', 'Comfort', 'Quillon', { gender: 'female', birthDateText: '1822', deathDateText: '1891' });
+    const joel = person('joel', 'Joel', 'Fennimore', { gender: 'male', deathDateText: '1889' });
+    const married = { id: 'm', type: 'spouse', person1Id: 'joel', person2Id: 'wife' } as Relationship;
+    // The mother is there with her husband: he is the father.
+    expect(ok(assess({}, { people: [asa, wife, joel], rels: [childOf('wife', 'asa'), married] }))).toMatchObject({ cap: 'confirmed', placement: { existingId: 'joel' } });
+    // A brother's father is the father.
+    const hugh = person('hugh', 'Hugh', 'Fennimore', { gender: 'male', birthDateText: '1853', deathDateText: '1900' });
+    expect(ok(assess({}, { people: [asa, wife, hugh, joel], rels: [childOf('wife', 'asa'), childOf('wife', 'hugh'), childOf('joel', 'hugh')] })).placement.existingId).toBe('joel');
+    // A wife's child is a child, unless born years apart: names were given again.
+    const asChild = { about: 'T1', relation: 'child' as const, person: { given: 'Asa', surname: 'Fennimore', sex: 'male' as const }, facts: [{ tag: 'BIRT' as const, date: '1850', evidence: [0] }] };
+    expect(ok(assess(asChild, { people: [joel, wife, asa], rels: [married, childOf('wife', 'asa')] })).placement.existingId).toBe('asa');
+    const elder = person('elder', 'Asa', 'Fennimore', { gender: 'male', birthDateText: '1846', deathDateText: '1847' });
+    expect(ok(assess(asChild, { people: [joel, wife, elder], rels: [married, childOf('wife', 'elder')] })).placement.existingId).toBeUndefined();
+  });
+
+  it('counts each book in a library as its own witness, and two scans of one book as one', () => {
+    const quote = 'Asa Fennimore, born at Elmcroft in 1850, was the son of Joel Fennimore, born 1820';
+    const book = (id: string, title: string) => ({ ...readSource(id, `https://archive.org/stream/${id}`, TEXT, 'excerpt'), title });
+    const cap = (a: string, b: string) => ok(assess({ evidence: [{ source: 'S1', quote }, { source: 'S2', quote }] }, { sources: [book('S1', a), book('S2', b)] })).cap;
+    expect(cap('History of the town of Elmcroft', 'Full text of "Fennimore genealogy"')).toBe('confirmed');
+    expect(cap('History of the town of Elmcroft', 'Full text of "History of the Town of Elmcroft"')).toBe('probable');
+  });
+
+  it('takes a family entry as naming them together, but not two far passages', () => {
+    const evidence = [{ source: 'S1', quote: 'Joel Fennimore, a miller, married Comfort Quillon' }, { source: 'S1', quote: 'Children: Asa, b. 1850' }];
+    const cap = (between: string) => ok(assess({ facts: [], evidence }, { sources: [readSource('S1', 'https://history.example.org/a', `Joel Fennimore, a miller, married Comfort Quillon. ${between} Children: Asa, b. 1850; Hugh.`)] })).cap;
+    expect(cap('He built the mill.')).toBe('confirmed');
+    expect(cap('Other families of the town. '.repeat(200))).toBe('probable');
+  });
+
   it('flags a date that disagrees with the tree instead of replacing it', () => {
     const { finding, cap } = ok(assess({ relation: 'facts', person: undefined, facts: [{ tag: 'BIRT', date: '1850', evidence: [0] }], evidence: [{ source: 'S1', quote: 'Asa Fennimore, born at Elmcroft in 1850' }] }, { people: [person('asa', 'Asa', 'Fennimore', { gender: 'male', birthDateText: '1842', deathDateText: '1910' })] }));
     expect(cap).toBe('probable');

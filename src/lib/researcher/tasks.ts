@@ -3,7 +3,7 @@ import type { PersonGenealogy } from '@/lib/types/genealogy';
 import { isSearchable, personName, yearOf } from '@/lib/research/drafts';
 import { siblingsOf, type FamilyIndex } from '@/lib/tree/familyIndex';
 import { fromFamilySearch } from '@/lib/ai/withheld';
-import type { ResearchTask } from './types';
+import type { RelationKind, ResearchTask } from './types';
 
 const MAX_TASKS = 150;
 /** Records that name ordinary people get very thin before this. */
@@ -42,15 +42,21 @@ export function seedTasks(index: FamilyIndex, startId: string, genealogy: Map<st
   return sortTasks(tasks).slice(0, MAX_TASKS);
 }
 
+/** The direct line back always comes first; children and their families last. */
+export const rankOf = (relation: RelationKind, from: number): number =>
+  relation === 'father' || relation === 'mother' ? (from < 2 ? 0 : from) : Math.max(from, relation === 'spouse' ? 2 : 3);
+
 export const sortTasks = (tasks: ResearchTask[]) => [...tasks].sort((a, b) => a.rank - b.rank || a.attempt - b.attempt || a.gen - b.gen);
 
 export function nextTask(tasks: ResearchTask[]): ResearchTask | undefined {
   return sortTasks(tasks.filter((t) => t.state === 'todo'))[0];
 }
 
-/** Add someone new to research, unless they are already on the list. */
+/** Add someone new to research. Someone already waiting moves up when they turn out to be closer to the direct line. */
 export function queueTask(tasks: ResearchTask[], task: ResearchTask): void {
-  if (tasks.length < MAX_TASKS && !tasks.some((t) => t.personId === task.personId)) tasks.push(task);
+  const known = tasks.find((t) => t.personId === task.personId);
+  if (known?.state === 'todo') known.rank = Math.min(known.rank, task.rank);
+  if (!known && tasks.length < MAX_TASKS) tasks.push(task);
 }
 
 /** Give a person another go with a different idea. Two attempts are the limit. */

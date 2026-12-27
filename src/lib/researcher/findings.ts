@@ -11,7 +11,7 @@ import { fold, givenNameSimilarity } from '@/lib/research/names';
 import { checkParent } from '@/lib/research/plausibility';
 import type { FamilyIndex } from '@/lib/tree/familyIndex';
 import { isTreatedAsLiving } from '@/lib/utils/personPrivacy';
-import { nameAppears, normalize, quoteAppears } from './sourceText';
+import { nameAppears, normalize, quoteAppears, sameEntry } from './sourceText';
 import type { ClaimedFact, ClaimedPerson, Evidence, Finding, Grade, Placement, ReadSource, RelationKind } from './types';
 
 const FACT_TAGS = ['BIRT', 'BAPM', 'DEAT', 'BURI', 'MARR', 'RESI', 'CENS', 'OCCU', 'IMMI', 'EMIG', 'NATU', 'EDUC', 'RELI', 'WILL', 'PROB', 'MILI', 'EVEN'] as const;
@@ -59,6 +59,15 @@ export function siteOf(url: string): string {
     return url;
   }
 }
+/** Libraries of other people's books and papers, where each title is a witness of its own. */
+const LIBRARIES = /^(archive\.org|google\.[a-z.]+|hathitrust\.org|loc\.gov|gutenberg\.org|wikisource\.org|bnf\.fr|delpher\.nl|nla\.gov\.au|unh\.edu)$/;
+/** Two scans of one book are one witness, so books are told apart by title. */
+const witnessOf = (e: Pick<Evidence, 'url' | 'title'>) => {
+  const site = siteOf(e.url);
+  if (!LIBRARIES.test(site)) return site;
+  const title = fold(e.title.replace(/^full text of\s*/i, '')).split(' ').filter((w) => !/^(the|of|and|a|in|full|text)$/.test(w)).slice(0, 5).join(' ');
+  return title ? `${site}: ${title}` : site;
+};
 const isCompiled = (url: string) => {
   try { return COMPILED_SITES.test(new URL(url).hostname); } catch { return true; }
 };
@@ -87,7 +96,7 @@ export const lowest = (...grades: Grade[]): Grade => grades.reduce((a, b) => (RA
 const clip = (text: string | undefined, max: number) => text?.replace(/\s+/g, ' ').trim().slice(0, max) || undefined;
 
 /** Keep a date only when the year is in the quoted words, or is honestly marked as worked out from an age. */
-function supportedDate(date: string | undefined, quotes: string): string | undefined {
+export function supportedDate(date: string | undefined, quotes: string): string | undefined {
   const parsed = parseGedcomDate(date);
   if (!parsed?.start && !parsed?.end) return undefined;
   const text = formatGedcomDateValue(parsed);
@@ -151,8 +160,8 @@ export function assessProposal(input: Proposal, ctx: AssessContext): Assessment 
   }
 
   const base = { subjectId, subjectName: personName(subject), gen, evidence, why: clip(input.reasoning, 900)!, conflicts: [] as string[] };
-  const independent = new Set(evidence.filter((e) => !isCompiled(e.url)).map((e) => siteOf(e.url)));
-  let cap: Grade = independent.size === 0 || evidence.every((e) => e.kind === 'excerpt') ? 'probable' : 'confirmed';
+  const independent = new Set(evidence.filter((e) => !isCompiled(e.url)).map(witnessOf));
+  let cap: Grade = independent.size === 0 || (independent.size < 2 && evidence.every((e) => e.kind === 'excerpt')) ? 'probable' : 'confirmed';
 
   if (!relation) {
     if (facts.length === 0) return { ok: false, message: ['Nothing in this proposal is supported by its quotes.', ...problems].join(' ') };
@@ -168,7 +177,9 @@ export function assessProposal(input: Proposal, ctx: AssessContext): Assessment 
   if (!nameAppears(quotes, given)) return { ok: false, message: `No quote names ${given}. Quote the passage that names this ${RELATION_WORD[relation]}.` };
   if (surname && !nameAppears(texts, surname)) return { ok: false, message: `The surname ${surname} is in none of the cited sources. Give it as the source has it, or leave it empty.` };
   // Named in the same words, the two are tied together by the record itself rather than by inference.
-  const together = evidence.some((e) => nameAppears(`${e.quote} ${e.translation ?? ''}`, given) && subjectGiven.some((n) => nameAppears(`${e.quote} ${e.translation ?? ''}`, n)));
+  const wordsOf = (e: Evidence) => `${e.quote} ${e.translation ?? ''}`;
+  const names = evidence.map((e) => ({ relative: nameAppears(wordsOf(e), given), subject: subjectGiven.some((n) => nameAppears(wordsOf(e), n)) }));
+  const together = evidence.some((a, i) => names[i].relative && evidence.some((b, j) => names[j].subject && (i === j || (used[i] === used[j] && sameEntry(used[i].text, a.quote, b.quote)))));
   if (!together && independent.size < 2) cap = lowest(cap, 'probable');
 
   const birth = facts.find((f) => f.tag === 'BIRT') ?? facts.find((f) => f.tag === 'BAPM');
@@ -210,7 +221,9 @@ export function assessProposal(input: Proposal, ctx: AssessContext): Assessment 
   };
   const placement: Placement = {};
   const related = relatedPeople(index, subjectId, relation);
-  const match = related.map((p) => ({ p, same: sameParent(knownPerson(p, index), candidate) })).filter((m) => m.same !== 'different');
+  const match = related.map((p) => ({ p, same: sameRelation(p, index, candidate, relation) })).filter((m) => m.same !== 'different');
+  const kin = kinPeople(index, subjectId, relation).map((p) => ({ p, same: sameRelation(p, index, candidate, relation) }));
+  const inFamily = kin.find((m) => m.same === 'same');
   if (match.length > 0) {
     const best = match.find((m) => m.same === 'same') ?? match[0];
     if (best.same === 'unsure' && match.length > 0) { conflicts.push(`The tree already has ${personName(best.p)} as a ${RELATION_WORD[relation]}; this may be the same person or a different one.`); cap = lowest(cap, 'probable'); }
@@ -218,7 +231,12 @@ export function assessProposal(input: Proposal, ctx: AssessContext): Assessment 
   } else if (PARENT.has(relation) && related.length > 0) {
     conflicts.push(`The tree already has ${related.map(personName).join(' and ')} as ${relation}.`);
     cap = lowest(cap, 'possible');
+  } else if (inFamily) {
+    // Found from another branch already: the mother's husband is the father, a wife's child is a child.
+    placement.existingId = inFamily.p.id;
   } else {
+    const unsure = relation === 'child' ? undefined : kin.find((m) => m.same === 'unsure');
+    if (unsure) { conflicts.push(`The tree already has ${personName(unsure.p)} in this family; this may be the same person or a different one.`); cap = lowest(cap, 'probable'); }
     const elsewhere = sameElsewhere(index, candidate, subjectId);
     if (elsewhere) placement.existingId = elsewhere.id;
   }
@@ -265,6 +283,27 @@ function relatedPeople(index: FamilyIndex, subjectId: string, relation: Relation
   return gender ? people.filter((p) => p.gender === gender || p.gender === 'unknown') : people;
 }
 
+/** Who else in the family could be this relative, although not yet joined to the subject. */
+function kinPeople(index: FamilyIndex, subjectId: string, relation: RelationKind): Person[] {
+  const parents = (id: string) => (index.parents.get(id) ?? []).filter((p) => p.pedigree === 'birth').map((p) => p.id);
+  const spouses = (id: string) => index.spouses.get(id) ?? [];
+  const children = (id: string) => index.children.get(id) ?? [];
+  const own = parents(subjectId);
+  const ids = relation === 'child' ? spouses(subjectId).flatMap(children)
+    : relation === 'spouse' ? children(subjectId).flatMap(parents)
+    : own.flatMap((p) => [...spouses(p), ...children(p).flatMap(parents)]).filter((id) => !own.includes(id));
+  const gender = GENDER[relation];
+  return [...new Set(ids)].filter((id) => id !== subjectId).map((id) => index.byId.get(id))
+    .filter((p): p is Person => Boolean(p)).filter((p) => !gender || p.gender === gender || p.gender === 'unknown');
+}
+
+/** Children were often given the name of one who had died, so for them the birth has to agree closely. */
+function sameRelation(p: Person, index: FamilyIndex, candidate: CandidatePerson, relation: RelationKind): 'same' | 'unsure' | 'different' {
+  const known = knownPerson(p, index);
+  if (relation === 'child' && known.birthYear && candidate.birthYear && Math.abs(known.birthYear - candidate.birthYear) > 1) return 'different';
+  return sameParent(known, candidate);
+}
+
 /** The same person already in the tree on another branch (cousins who married share ancestors). */
 function sameElsewhere(index: FamilyIndex, candidate: CandidatePerson, subjectId: string): Person | null {
   if (candidate.birthYear === null || !candidate.surname) return null;
@@ -287,7 +326,7 @@ function isAncestorOf(index: FamilyIndex, ancestorId: string, personId: string):
   return false;
 }
 
-function factConflicts(person: Person, facts: ClaimedFact[]): string[] {
+export function factConflicts(person: Person, facts: Pick<ClaimedFact, 'tag' | 'date'>[]): string[] {
   const out: string[] = [];
   for (const [tag, label, date, text] of [['BIRT', 'birth', person.birthDate, person.birthDateText], ['DEAT', 'death', person.deathDate, person.deathDateText]] as const) {
     const own = yearOf(date, text);
@@ -342,7 +381,7 @@ export function findingStep(finding: Finding, placement: Placement, entry: Pick<
     places: [...new Set(facts.map((f) => f.place).filter((p): p is string => Boolean(p)))].slice(0, 50),
     altNames: person?.altNames ?? [], facts, citations, extra: [],
   };
-  const notes = [finding.why, `Second check: ${finding.check}`, ...(acceptedLead ? [`Offered as a ${finding.grade} lead and added by a member of the family.`] : [])];
+  const notes = [finding.why, `Second check: ${finding.check}`, ...(finding.remarks?.length ? [`Where the sources differ: ${finding.remarks.join(' ')}`] : []), ...(acceptedLead ? [`Offered as a ${finding.grade} lead and added by a member of the family.`] : [])];
   const relate: RelationshipDraft[] = [];
   const link = (parentId: string, childId: string) => relate.push({ id: parentRelId(parentId, childId), type: 'parent-child', person1Id: parentId, person2Id: childId, citations, notes });
   if (relation === 'father' || relation === 'mother') link(personId, subjectId);
