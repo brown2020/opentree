@@ -22,6 +22,9 @@ interface ImageInfo {
   extmetadata?: Record<string, { value?: string } | undefined>;
 }
 
+/** Commons templates often carry a hidden copy of the text ("Unknown author Unknown author"). */
+const once = (text: string) => /^(.+?)\s*\1$/.exec(text)?.[1] ?? text;
+
 /** Portrait details for a Commons file, or null when its licence does not allow reuse. */
 export async function commonsPhoto(file: string): Promise<LicensedPhoto | null> {
   const cached = photos.get(file);
@@ -38,7 +41,7 @@ export async function commonsPhoto(file: string): Promise<LicensedPhoto | null> 
         file,
         imageUrl: (info.thumburl ?? info.url).split('?')[0],
         pageUrl: info.descriptionurl,
-        author: plain(info.extmetadata?.Artist?.value).slice(0, 160) || 'Unknown author',
+        author: once(plain(info.extmetadata?.Artist?.value)).slice(0, 160) || 'Unknown author',
         license,
         licenseUrl: info.extmetadata?.LicenseUrl?.value,
         width: info.thumbwidth,

@@ -133,6 +133,9 @@
   @keyframes appear { from { opacity: 0; transform: translateX(40px); } }
 }
 
+@media (min-width: 1024px) and (max-width: 1520px) {
+  .workspace[data-panel="true"] .controls { bottom: calc(58px + var(--edge)); }
+}
 @media (max-width: 1023px) {
   .workspace[data-panel="true"] { right: 0; bottom: calc(62dvh - 20px); }
   .workspace[data-panel="true"] :is(.controls, .views, .completeness) { display: none; }

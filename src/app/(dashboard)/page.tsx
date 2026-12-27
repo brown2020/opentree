@@ -11,8 +11,9 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { ConfirmModal } from '@/components/ui/Modal';
 import { TreeCard } from '@/components/tree/TreeCard';
 import { CreateTreeModal } from '@/components/tree/CreateTreeModal';
-import { OnboardingWizard } from '@/components/tree/OnboardingWizard';
-import type { Tree, Activity } from '@/lib/types';
+import { StartFamily } from '@/components/start/StartFamily';
+import { SproutIcon } from '@/components/research/GrowButton';
+import type { Tree } from '@/lib/types';
 import type { TreeSchemaFormData } from '@/lib/utils/validation';
 import { timestampToDate } from '@/lib/firebase/firestore';
 import { formatDistanceToNow } from 'date-fns';
@@ -39,6 +40,7 @@ export default function DashboardPage() {
   } = useDashboardData(user?.uid, trees);
 
   const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [startOpen, setStartOpen] = useState(false);
   const [deleteTree, setDeleteTree] = useState<Tree | null>(null);
   const [isCreating, setIsCreating] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -87,97 +89,66 @@ export default function DashboardPage() {
     );
   }
 
+  const firstName = user?.displayName?.split(' ')[0];
+  const isStarting = dashboardTreeCount === 0 || startOpen;
+
   return (
-    <div>
-      <div className="mb-8 flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">
-            {getGreeting()}, {user?.displayName?.split(' ')[0] || 'there'}
-          </h1>
-          <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-            {dashboardTreeCount === 0
-              ? 'Get started by creating your first family tree'
-              : `You have access to ${dashboardTreeCount} family tree${dashboardTreeCount !== 1 ? 's' : ''}`}
-          </p>
-        </div>
-        <Button onClick={() => setCreateModalOpen(true)}>
-          <svg
-            className="-ml-1 mr-2 h-5 w-5"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M12 4v16m8-8H4"
-            />
-          </svg>
-          New Tree
-        </Button>
-      </div>
-
-      {dashboardTreeCount === 0 ? (
-        <OnboardingWizard />
+    <div className="mx-auto max-w-6xl lg:pt-4">
+      {startOpen && dashboardTreeCount > 0 && (
+        <button type="button" onClick={() => setStartOpen(false)} className="mb-6 text-sm font-medium text-emerald-800 hover:underline dark:text-emerald-300">
+          Back to your trees
+        </button>
+      )}
+      {isStarting ? (
+        <StartFamily onEmptyTree={() => setCreateModalOpen(true)} />
       ) : (
-        <div className="space-y-8">
-          {/* Owned trees */}
-          {sortedTrees.length > 0 && (
-            <div>
-              <h2 className="mb-4 text-lg font-semibold text-gray-900 dark:text-gray-100">
-                My Trees
-              </h2>
-              <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                {sortedTrees.map((tree) => (
+        <div className="space-y-12 pb-16">
+          <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-5">
+            <h1 className="font-serif text-4xl tracking-tight text-gray-900 sm:text-5xl dark:text-gray-100">
+              {getGreeting()}{firstName ? `, ${firstName}` : ''}
+            </h1>
+            <div className="flex flex-wrap items-center gap-3">
+              <button type="button" onClick={() => setCreateModalOpen(true)} className="rounded-full border border-gray-300 px-5 py-2.5 text-sm font-medium text-gray-800 hover:bg-white dark:border-gray-600 dark:text-gray-100 dark:hover:bg-gray-800">
+                New Tree
+              </button>
+              <button type="button" onClick={() => setStartOpen(true)} className="inline-flex items-center gap-2 rounded-full bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-800">
+                <SproutIcon /> Research a family
+              </button>
+            </div>
+          </div>
+          {([['Your trees', sortedTrees, false], ['Shared with you', sharedTrees, true]] as const).map(([title, list, isShared]) => list.length > 0 && (
+            <section key={title}>
+              <h2 className="mb-4 text-2xl tracking-tight text-gray-900 dark:text-gray-100">{title}</h2>
+              <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                {list.map((tree) => (
                   <TreeCard
                     key={tree.id}
                     tree={tree}
-                    onDelete={setDeleteTree}
+                    isShared={isShared}
+                    onDelete={isShared ? undefined : setDeleteTree}
                     personCount={treeStats.get(tree.id)?.personCount}
                   />
                 ))}
               </div>
-            </div>
-          )}
-
-          {/* Shared trees */}
-          {sharedTrees.length > 0 && (
-            <div>
-              <h2 className="mb-4 text-lg font-semibold text-gray-900 dark:text-gray-100">
-                Shared with Me
-              </h2>
-              <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                {sharedTrees.map((tree) => (
-                  <TreeCard
-                    key={tree.id}
-                    tree={tree}
-                    isShared
-                    personCount={treeStats.get(tree.id)?.personCount}
-                  />
-                ))}
-              </div>
-            </div>
-          )}
+            </section>
+          ))}
 
           {/* Consolidated recent activity */}
           {consolidatedActivity.length > 0 && (
             <div>
-              <h2 className="mb-4 text-lg font-semibold text-gray-900 dark:text-gray-100">
-                Recent Activity
-              </h2>
-              <div className="rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800">
+              <h2 className="mb-2 text-2xl tracking-tight text-gray-900 dark:text-gray-100">Lately</h2>
+              <div>
                 {activityLoading ? (
                   <div className="flex items-center justify-center p-8">
                     <LoadingSpinner />
                   </div>
                 ) : (
-                  <ul className="divide-y divide-gray-100 dark:divide-gray-700">
+                  <ul className="divide-y divide-gray-200 dark:divide-gray-700">
                     {consolidatedActivity.map((a) => {
                       const ts = timestampToDate(a.timestamp);
                       const config = ACTIVITY_ICONS[a.type] ?? ACTIVITY_ICONS.tree_updated;
                       return (
-                        <li key={`${a.treeId}-${a.id}`} className="flex items-start gap-3 px-5 py-3">
+                        <li key={`${a.treeId}-${a.id}`} className="flex items-start gap-3 py-3">
                           <div
                             className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${config.color}`}
                           >

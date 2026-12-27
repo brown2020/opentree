@@ -17,7 +17,7 @@ import { TreePageMain } from '@/components/tree/TreePageMain';
 import { TreePageModals } from '@/components/tree/TreePageModals';
 import { FanWorkspace } from '@/components/tree/charts/FanWorkspace';
 import { ResearchPanel } from '@/components/research/ResearchPanel';
-import { openResearch, useResearchStore } from '@/lib/research/session';
+import { openResearch, startResearch, useResearchStore } from '@/lib/research/session';
 import type { FanCamera } from '@/components/tree/charts/FanChart';
 import { MAX_FAN_GENERATIONS } from '@/lib/tree/fanChart';
 import { useTreePrivacy } from '@/lib/hooks/useTreePrivacy';
@@ -46,6 +46,15 @@ const WORKSPACE_VIEWS = new Set<ViewMode>(['fan', 'map', 'discoveries']);
 
 /** Above this size the all-in-one connected view is limited to the root's neighborhood. */
 const LARGE_TREE = 300;
+
+/** True once if the address asks for this, so a reload does not do it again. */
+function takeParam(name: string): boolean {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has(name)) return false;
+  url.searchParams.delete(name);
+  window.history.replaceState(window.history.state, '', url);
+  return true;
+}
 
 export default function TreePage() {
   const params = useParams()!;
@@ -101,11 +110,22 @@ export default function TreePage() {
     isOwner || members.some((m) => m.userId === user?.uid && m.accessLevel === 'editor');
   const ownerId = tree?.userId;
   const treeLoaded = !personsLoading && !relsLoading;
+  const rootFromTree = useRef<string | null>(null);
+  useEffect(() => { rootFromTree.current = tree?.rootPersonId ?? null; }, [tree?.rootPersonId]);
+  useEffect(() => {
+    if (canEdit && treeLoaded && takeParam('import')) setSettingsOpen('gedcom');
+  }, [canEdit, treeLoaded]);
   useEffect(() => {
     if (!user || !ownerId || !canEdit || !treeLoaded) return;
     void openResearch({ treeId, ownerId, userId: user.uid, displayName: user.displayName })
       .then(() => {
-        if (['starting', 'running'].includes(useResearchStore.getState().views[treeId]?.phase)) setPanelOpen(true);
+        const phase = useResearchStore.getState().views[treeId]?.phase;
+        if (['starting', 'running'].includes(phase)) setPanelOpen(true);
+        const home = rootFromTree.current;
+        if (phase !== 'idle' || !home || !takeParam('grow')) return;
+        setViewMode('fan');
+        setPanelOpen(true);
+        return startResearch({ treeId, ownerId, userId: user.uid, displayName: user.displayName }, home);
       })
       .catch(() => undefined);
   }, [treeId, ownerId, user, canEdit, treeLoaded, setPanelOpen]);
