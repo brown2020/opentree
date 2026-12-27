@@ -39,6 +39,15 @@ function renderRoundedElbow(link: UiCtx, i: number, linkColor: string) {
       />
     );
   }
+/** A name short enough for the card: middle names become initials first, then the end is cut. */
+function cardName(first: string, last: string): string {
+  const full = `${first} ${last}`.trim();
+  if (full.length <= 19) return full;
+  const [given, ...middle] = first.split(' ');
+  const short = [given, ...middle.map((m) => `${m[0]}.`), last].join(' ').trim();
+  return short.length <= 19 ? short : `${short.slice(0, 18).trimEnd()}…`;
+}
+
 export function FamilyTreeView({ ctx }: { ctx: UiCtx }) {
   const {
     containerRef, svgRef, dimensions, nodes, links,
@@ -186,10 +195,7 @@ export function FamilyTreeView({ ctx }: { ctx: UiCtx }) {
                   fill={textPrimary}
                 >
                   <tspan>
-                    {person.firstName}{' '}
-                    {person.lastName && person.lastName.length > 10
-                      ? person.lastName.slice(0, 10) + '...'
-                      : person.lastName}
+                    {cardName(person.firstName, person.lastName)}
                   </tspan>
                 </text>
                 {lifespan && (

@@ -123,7 +123,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
           )}
 
           {/* Recent trees */}
-          {recentTrees.length > 0 && (
+          {recentTrees.some((tree) => tree.id !== activeTreeId) && (
             <div className="mt-6">
               <p className="mb-2 px-3 text-xs font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">
                 My Trees

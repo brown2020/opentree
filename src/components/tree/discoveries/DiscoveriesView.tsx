@@ -116,7 +116,7 @@ export function DiscoveriesView({ treeId, index, relationships, homeId, canEdit,
 }
 
 const Page = ({ children }: { children: ReactNode }) => (
-  <div className="absolute inset-0 overflow-y-auto overscroll-contain bg-gray-50 text-gray-900 dark:bg-gray-900 dark:text-gray-100">
+  <div className="absolute inset-0 isolate overflow-y-auto overscroll-contain bg-gray-50 text-gray-900 dark:bg-gray-900 dark:text-gray-100">
     <div aria-hidden className="pointer-events-none sticky top-0 z-10 -mb-28 h-28 bg-linear-to-b from-gray-50 from-55% to-transparent dark:from-gray-900" />
     <div className="mx-auto max-w-5xl px-5 pt-28 pb-40 sm:px-10">{children}</div>
   </div>
