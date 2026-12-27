@@ -2,7 +2,7 @@ import type { Person } from '@/lib/types';
 import type { PersonGenealogy } from '@/lib/types/genealogy';
 import { isSearchable, personName, yearOf } from '@/lib/research/drafts';
 import { siblingsOf, type FamilyIndex } from '@/lib/tree/familyIndex';
-import { fromFamilySearch } from './brief';
+import { fromFamilySearch } from '@/lib/ai/withheld';
 import type { ResearchTask } from './types';
 
 const MAX_TASKS = 150;

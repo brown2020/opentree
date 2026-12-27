@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { AiConfig } from './config';
 import type { CreditStore } from '@/lib/credits/payments';
 import type { CreditedMode } from '@/lib/credits/config';
+import { fromFamilySearch } from './withheld';
 import { buildAiContext, type AiContext, type AiContextInput } from './context';
 import { estimateCostUsd, estimateTokens, type ReserveResult } from './budget';
 import { reportedCost } from '@/lib/researcher/meter';
@@ -114,6 +115,10 @@ export async function runAssistant(authorization: string | null, rawBody: unknow
 
   const data = await deps.loadData(req.treeId, req.personId);
   if (!data) return fail(404, 'not_found', 'That person was not found in this tree.');
+  const focus = data.persons.find((p) => p.id === req.personId);
+  if (focus && fromFamilySearch(focus, data.genealogy.get(focus.id))) {
+    return fail(400, 'familysearch', 'Some of what the tree knows about this person came from FamilySearch, whose terms do not allow it to be used with AI.');
+  }
   const now = deps.now?.() ?? Date.now();
   const context = buildAiContext({ ...data, now: new Date(now) });
   if (context.focus.living) {

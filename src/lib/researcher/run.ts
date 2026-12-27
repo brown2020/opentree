@@ -54,6 +54,8 @@ export interface SliceDeps {
   softMs?: number;
   hardMs?: number;
   lanes?: number;
+  /** The longest one person may take. */
+  taskMs?: number;
   taskCapUsd?: number;
 }
 
@@ -67,7 +69,7 @@ const LEASE_MS = 330_000;
 const TASK_MS = 235_000;
 
 export async function runSlice(leaseId: string, deps: SliceDeps): Promise<SliceResult> {
-  const { store, usage, now = Date.now, softMs = 170_000, hardMs = 270_000, lanes = 3, taskCapUsd = TASK_CAP_USD } = deps;
+  const { store, usage, now = Date.now, softMs = 170_000, hardMs = 270_000, lanes = 3, taskMs = TASK_MS, taskCapUsd = TASK_CAP_USD } = deps;
   const claimed = await store.claim(leaseId, LEASE_MS);
   if (claimed === null) return 'none';
   if (claimed === 'busy') return 'busy';
@@ -174,7 +176,7 @@ export async function runSlice(leaseId: string, deps: SliceDeps): Promise<SliceR
       const meter = createMeter();
       const lane: Lane = { personId: task.personId, name: task.name, doing: 'Getting started' };
       doing.set(task.id, lane);
-      const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(TASK_MS)]);
+      const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(taskMs)]);
       try {
         const ix = state.index();
         const near = neighbours(ix, task.personId).filter((id) => !genealogy.has(id));

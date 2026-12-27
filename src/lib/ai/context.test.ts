@@ -5,6 +5,7 @@ import { planToRecords } from '@/lib/gedcom/testRecords';
 import { generateSyntheticGedcom } from '@/lib/gedcom/synthetic';
 import { buildAiContext, CONTEXT_LIMITS, LIVING_PLACEHOLDER, makeNameScrubber } from './context';
 import { estimateTokens } from './budget';
+import { EMPTY_GENEALOGY } from '@/lib/types/genealogy';
 import { FIXTURE_NOW, fixtureInput } from './testFixture';
 
 describe('buildAiContext', () => {
@@ -23,6 +24,16 @@ describe('buildAiContext', () => {
 
   it('scrubs living names from other people’s notes', () => {
     expect(ctx.notes[0].text).toBe(`Family Bible kept by ${LIVING_PLACEHOLDER} lists his birth as 1849.`);
+  });
+
+  it('leaves out people and details that came from FamilySearch', () => {
+    const input = fixtureInput();
+    const father = input.persons.find((p) => p.id === ctx.people.find((x) => x.role === 'father')!.personId)!;
+    const genealogy = new Map(input.genealogy);
+    genealogy.set(father.id, { ...EMPTY_GENEALOGY, citations: [{ sourceTitle: 'Shared tree', url: 'https://www.familysearch.org/tree/person/ABCD-123' }] });
+    const without = buildAiContext({ ...input, genealogy });
+    expect(without.people.some((p) => p.personId === father.id)).toBe(false);
+    expect(without.text).not.toMatch(/familysearch/i);
   });
 
   it('labels people, facts, and sources with citable IDs', () => {

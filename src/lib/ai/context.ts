@@ -5,6 +5,7 @@ import { describeRelationship } from '@/lib/utils/relationshipCalculator';
 import { isTreatedAsLiving } from '@/lib/utils/personPrivacy';
 import { buildLifeEvents, collectSources, type LifeEvent } from '@/lib/person/lifeEvents';
 import { buildLifeStory, lifeStoryToText } from '@/lib/person/lifeStory';
+import { fromFamilySearch, withoutFamilySearch } from './withheld';
 import { classifySource, gradeFact, type EvidenceGrade, type SourceKind } from '@/lib/person/evidence';
 
 /** Limits that keep one request around 10–20k input tokens. */
@@ -124,10 +125,14 @@ const VITAL_TAGS = new Set(['BIRT', 'CHR', 'BAPM', 'DEAT', 'BURI', 'CREM', 'MARR
  * closest relatives, every fact with an ID (F1, F2…), the sources behind them
  * (S1…), and notes (N1…). Living people (by the app's 100-year rule) are
  * reduced to an anonymous placeholder with only their relationship, and their
- * names are scrubbed from everyone else's notes and citations.
+ * names are scrubbed from everyone else's notes and citations. People who came
+ * from FamilySearch are left out entirely.
  */
 export function buildAiContext(input: AiContextInput): AiContext {
-  const { focusId, persons, genealogy, relationships, sources, now = new Date() } = input;
+  const { focusId, genealogy, sources, now = new Date() } = input;
+  const persons = input.persons.filter((p) => !fromFamilySearch(p, genealogy.get(p.id)));
+  const kept = new Set(persons.map((p) => p.id));
+  const relationships = withoutFamilySearch(input.relationships.filter((r) => kept.has(r.person1Id) && kept.has(r.person2Id)));
   const fullIndex = buildFamilyIndex(persons, relationships);
   if (!fullIndex.byId.has(focusId)) throw new Error('Focus person not found');
 

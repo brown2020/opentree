@@ -18,6 +18,7 @@ Browser (person page)
        3. server loads the person's family neighbourhood from Firestore itself (≤ 3 links, ≤ 80 people)
        4. living people (no death record and born < 100 years ago, or flagged living) are replaced
           by "[living person]" with only their relationship; their names are scrubbed from notes
+          and people who came from FamilySearch are left out, because its terms do not allow its data in an AI
        5. the request's credits are taken; then budget + rate limit are checked and the worst-case cost is reserved (Firestore transactions)
        6. AI SDK generateText → Vercel AI Gateway → model, with a JSON schema for the answer
        7. citations are checked against the data; years and proper nouns that are not in the tree are flagged

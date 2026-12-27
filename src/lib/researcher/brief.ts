@@ -1,23 +1,13 @@
 import type { Person } from '@/lib/types';
 import type { PersonGenealogy } from '@/lib/types/genealogy';
 import { makeNameScrubber } from '@/lib/ai/context';
+import { fromFamilySearch } from '@/lib/ai/withheld';
 import { isSearchable, lifeSpan, personName, yearOf } from '@/lib/research/drafts';
 import { siblingsOf, type FamilyIndex } from '@/lib/tree/familyIndex';
 import { displayGedcomDateString, jsDateToGedcom } from '@/lib/gedcom/date';
 import { isTreatedAsLiving } from '@/lib/utils/personPrivacy';
 import { archiveGuide } from './archives';
 import { nameForms } from './names';
-
-/**
- * FamilySearch's terms do not allow its data to be given to an AI model
- * without written permission, so anyone research took from there is left out
- * of everything the researcher and its second reader see.
- */
-export function fromFamilySearch(person: Pick<Person, 'id'>, genealogy?: PersonGenealogy): boolean {
-  if (person.id.startsWith('r-fs-')) return true;
-  if (!genealogy) return false;
-  return /research-familysearch|familysearch\.org/i.test(JSON.stringify([genealogy.citations, genealogy.facts, genealogy.extra, genealogy.names]));
-}
 
 export interface Brief {
   /** The text shown to the model. */
