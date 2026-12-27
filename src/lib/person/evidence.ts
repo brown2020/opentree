@@ -25,7 +25,7 @@ export const GRADE_HELP: Record<EvidenceGrade, string> = {
 };
 
 const TREE = /(family trees?|public member|world ?tree|one world|member trees?|family group sheets?|geni|wikitree|ancestral file|pedigree resource|familysearch family tree|myheritage family)/i;
-const AUTHORED = /(millennium file|family data collection|biograph|genealog(y|ies) of|history of|family history|compiled|book|ancestry\.com family|famous|notable)/i;
+const AUTHORED = /(millennium file|family data collection|biograph|genealog(y|ies) of|history of|family history|compiled|book|ancestry\.com family|famous|notable|wikidata|wikipedia|wikimedia)/i;
 const INDEX = /(index|indexes|find a ?grave|billiongraves|abstracts?|extracted|database|social security death|transcription)/i;
 const RECORD = /(census|certificate|register|registers|parish|church|baptism|christening|birth|death|marriage|burial|probate|wills?|military|draft|enlistment|pension|naturali[sz]ation|passenger|immigration|emigration|passport|vital|deed|land|court|city director|newspaper|obituar|tax|school)/i;
 

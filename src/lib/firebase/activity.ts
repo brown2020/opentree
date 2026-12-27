@@ -76,7 +76,8 @@ export async function getTreeActivity(
     limit(maxItems)
   );
   const snapshot = await getDocs(q);
-  return snapshot.docs.map((d) => ({ id: d.id, ...d.data() }) as Activity);
+  // Research journal entries share this collection but sort last and are not activity.
+  return snapshot.docs.filter((d) => d.data().type !== 'research').map((d) => ({ id: d.id, ...d.data() }) as Activity);
 }
 
 /**

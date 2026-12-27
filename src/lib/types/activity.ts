@@ -15,7 +15,8 @@ export type ActivityType =
   | 'gedcom_imported'
   | 'tree_updated'
   | 'member_added'
-  | 'member_removed';
+  | 'member_removed'
+  | 'research_finished';
 
 export interface Activity {
   id: string;
