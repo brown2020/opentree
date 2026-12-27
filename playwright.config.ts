@@ -7,6 +7,8 @@ const bypass = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
 
 export default defineConfig({
   testDir: './tests/e2e',
+  // *-local specs create and grow whole trees, so they only ever run on the emulators.
+  testIgnore: useExternalServer ? /-local\.spec\.ts$/ : undefined,
   timeout: 60_000,
   expect: { timeout: 15_000 },
   fullyParallel: false,
