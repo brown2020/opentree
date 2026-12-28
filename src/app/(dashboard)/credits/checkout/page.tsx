@@ -5,8 +5,9 @@ import { useSearchParams } from 'next/navigation';
 import { CheckoutPanel } from '@/components/credits/CheckoutPanel';
 
 function Checkout() {
-  const amount = Number.parseInt(useSearchParams()?.get('amount') ?? '', 10);
-  return <CheckoutPanel amountCents={Number.isFinite(amount) ? amount : 0} />;
+  const params = useSearchParams();
+  const amount = Number.parseInt(params?.get('amount') ?? '', 10);
+  return <CheckoutPanel amountCents={Number.isFinite(amount) ? amount : 0} returnTo={params?.get('return') ?? null} />;
 }
 
 export default function CheckoutRoute() {

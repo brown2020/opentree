@@ -1,56 +1,31 @@
-import type { CreditStore, PaymentRecord, VerifiedPayment } from './payments';
+import type { PaymentRecord } from './payments';
+import { createCreditStore, type CreditBackend, type LedgerEntry, type SavedPayment } from './store';
+import { balanceOf, readWallet } from './wallet';
 
-/** In-memory CreditStore with the same semantics as the Firestore one, for tests. */
-export function memoryCreditStore(freeCredits = 1000) {
-  const balances = new Map<string, number>();
-  const ledger = new Map<string, { uid: string; amount: number; refunded: boolean }>();
-  const globalPayments = new Map<string, VerifiedPayment & { source: PaymentRecord['source'] }>();
-  const bal = (uid: string) => balances.get(uid) ?? freeCredits;
-  const store: CreditStore = {
-    async balance(uid) {
-      balances.set(uid, bal(uid));
-      return bal(uid);
+/** In-memory CreditStore with the same rules as the Firestore one, for tests. One transaction runs at a time. */
+export function memoryCreditStore(freeCredits = 1000, { testMode = true, now = Date.now }: { testMode?: boolean; now?(): number } = {}) {
+  const wallets = new Map<string, Record<string, unknown>>();
+  const ledger = new Map<string, LedgerEntry>();
+  const globalPayments = new Map<string, SavedPayment>();
+  let queue: Promise<unknown> = Promise.resolve();
+  const backend: CreditBackend = {
+    transact(work) {
+      const run = queue.then(() => work({
+        wallet: async (uid) => structuredClone(wallets.get(uid) ?? null),
+        ledger: async (uid, key) => ledger.get(`${uid}:${key}`) ?? null,
+        payment: async (_uid, id) => globalPayments.get(id) ?? null,
+        putWallet: (uid, raw) => { wallets.set(uid, structuredClone(raw)); },
+        putLedger: (uid, key, entry) => { ledger.set(`${uid}:${key}`, entry); },
+        putPayment: (payment) => { globalPayments.set(payment.paymentIntentId, payment); },
+      }));
+      queue = run.catch(() => undefined);
+      return run;
     },
-    async debit(uid, amount, key) {
-      const k = `${uid}:${key}`;
-      if (ledger.has(k)) return { ok: true, balance: bal(uid) };
-      if (bal(uid) < amount) return { ok: false, balance: bal(uid) };
-      balances.set(uid, bal(uid) - amount);
-      ledger.set(k, { uid, amount, refunded: false });
-      return { ok: true, balance: bal(uid) };
-    },
-    async refund(uid, key) {
-      const entry = ledger.get(`${uid}:${key}`);
-      if (!entry || entry.refunded) return false;
-      entry.refunded = true;
-      balances.set(uid, bal(uid) + entry.amount);
-      return true;
-    },
-    async settleDebit(uid, key, used) {
-      const entry = ledger.get(`${uid}:${key}`);
-      if (!entry || entry.refunded) return 0;
-      entry.refunded = true;
-      const back = Math.max(0, entry.amount - Math.max(0, Math.ceil(used)));
-      balances.set(uid, bal(uid) + back);
-      return back;
-    },
-    async grantPayment(payment, source) {
-      const existing = globalPayments.get(payment.paymentIntentId);
-      if (existing) {
-        if (existing.userId !== payment.userId) return { status: 'other_user' };
-        return { status: 'duplicate', credits: existing.credits, balance: bal(payment.userId) };
-      }
-      globalPayments.set(payment.paymentIntentId, { ...payment, source });
-      balances.set(payment.userId, bal(payment.userId) + payment.credits);
-      return { status: 'granted', credits: payment.credits, balance: bal(payment.userId) };
-    },
-    async recentPayments(uid, limit) {
-      return [...globalPayments.values()]
-        .filter((p) => p.userId === uid)
-        .slice(-limit)
-        .reverse()
-        .map((p) => ({ paymentIntentId: p.paymentIntentId, amountCents: p.amountCents, credits: p.credits, createdAt: 0, source: p.source }));
-    },
+    peek: async (uid) => structuredClone(wallets.get(uid) ?? null),
+    async create(uid, raw) { if (!wallets.has(uid)) wallets.set(uid, structuredClone(raw)); },
+    payments: async (uid, limit) => [...globalPayments.values()].filter((p) => p.userId === uid).slice(-limit).reverse().map((p): PaymentRecord => ({ ...p, createdAt: 0 })),
   };
-  return Object.assign(store, { balances, ledger, globalPayments });
+  const wallet = (uid: string) => readWallet(wallets.get(uid), freeCredits, now());
+  const balances = { get: (uid: string) => (wallets.has(uid) ? balanceOf(wallet(uid), testMode) : undefined) };
+  return Object.assign(createCreditStore(backend, { freeCredits, testMode, now }), { balances, wallets, wallet, ledger, globalPayments });
 }

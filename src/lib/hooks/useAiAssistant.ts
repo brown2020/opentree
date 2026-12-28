@@ -13,7 +13,7 @@ export interface AiStatus {
   testModel?: boolean;
   limits: { perMinute: number; perDay: number; monthlyBudgetUsd: number };
   budget?: { spentUsd: number; capUsd: number };
-  credits?: { balance: number; costs: Record<AssistantMode, number> };
+  credits?: { costs: Record<AssistantMode, number> };
 }
 
 export interface AiError {
@@ -62,11 +62,7 @@ export function useAiAssistant() {
         const body = await res.json().catch(() => null);
         if (!res.ok || !body) {
           setError({ code: body?.code ?? 'error', message: body?.message ?? 'Something went wrong. Please try again.' });
-          if (typeof body?.balance === 'number') {
-            const balance = body.balance as number;
-            setStatus((s) => (s?.credits ? { ...s, credits: { ...s.credits, balance } } : s));
-            useCreditsStore.getState().setBalance(balance);
-          }
+          void useCreditsStore.getState().refresh();
           return;
         }
         const success = body as AssistantSuccess;
@@ -76,11 +72,10 @@ export function useAiAssistant() {
             ? {
                 ...s,
                 budget: { spentUsd: success.usage.monthSpentUsd, capUsd: success.usage.capUsd },
-                ...(success.credits && s.credits ? { credits: { ...s.credits, balance: success.credits.balance } } : {}),
               }
             : s
         );
-        if (success.credits) useCreditsStore.getState().setBalance(success.credits.balance);
+        if (success.credits) void useCreditsStore.getState().refresh();
       } catch {
         setError({ code: 'network', message: 'Could not reach the server. Check your connection and try again.' });
       } finally {
@@ -90,5 +85,7 @@ export function useAiAssistant() {
     []
   );
 
-  return { status, statusError, pending, results, error, run, refreshStatus };
+  const clearError = useCallback(() => setError(null), []);
+
+  return { status, statusError, pending, results, error, clearError, run, refreshStatus };
 }

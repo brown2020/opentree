@@ -1,15 +1,19 @@
 'use client';
 
-import Link from 'next/link';
 import { useMemo, useState } from 'react';
+import { CreditsHint } from '@/components/credits/CreditsHint';
 import { ConfirmModal } from '@/components/ui/Modal';
 import { LiveDot } from '@/components/research/ResearchProvider';
 import { StartPerson } from '@/components/research/StartPerson';
 import { SproutIcon } from '@/components/research/GrowButton';
+import { MIN_RESUME_CREDITS, nextDepth, type ResearchDepth } from '@/lib/researcher/config';
+import { clearDraft, readDraft, saveDraft } from '@/lib/researcher/draft';
 import { isActive, type ResearcherState } from '@/lib/researcher/journal';
-import { clearUndone, startResearcher, stopResearcher, undoResearcher, useResearcherStore, type ResearcherView } from '@/lib/researcher/session';
+import { clearUndone, pauseResearcher, resumeResearcher, startResearcher, stopResearcher, undoResearcher, useResearcherStore, type ResearcherView } from '@/lib/researcher/session';
 import { seedTasks } from '@/lib/researcher/tasks';
 import type { RunView as LiveRun } from '@/lib/researcher/types';
+import { useAuthStore } from '@/lib/stores/authStore';
+import { useCreditsStore } from '@/lib/stores/creditsStore';
 import type { FamilyIndex } from '@/lib/tree/familyIndex';
 import type { Person } from '@/lib/types';
 import { FindingList, earliestYear } from './FindingList';
@@ -50,8 +54,9 @@ const Alert = ({ text }: { text: string }) => <p role="alert" className="mx-5 mb
 function StartBody({ treeId, index, persons, homeId, getLifespanLabel, onAddPerson, view, data, onStarted }: ResearcherPanelProps & { view: ResearcherView; data: ResearcherState; onStarted: () => void }) {
   const settings = useResearcherStore((s) => s.settings);
   const [chosen, setChosen] = useState<string | null>(null);
-  const [depth, setDepth] = useState<'quick' | 'standard' | 'deep'>('standard');
-  const [question, setQuestion] = useState('');
+  const [depth, setDepth] = useState<ResearchDepth['id']>(() => readDraft(treeId)?.depth ?? 'standard');
+  const [question, setQuestion] = useState(() => readDraft(treeId)?.question ?? '');
+  const credits = useCreditsStore((s) => s.summary);
   const startWith = useResearcherStore((s) => s.startWith);
   const wanted = chosen ?? startWith;
   const startId = wanted && index.byId.has(wanted) ? wanted : homeId;
@@ -70,10 +75,11 @@ function StartBody({ treeId, index, persons, homeId, getLifespanLabel, onAddPers
     );
   }
   const price = settings.depths.find((d) => d.id === depth)?.credits ?? 0;
-  const short = settings.balance !== undefined && settings.balance < price;
+  const short = credits !== null && credits.usable < price;
   const begin = async () => {
     if (!startId) return;
     clearUndone(treeId);
+    clearDraft();
     await startResearcher(treeId, { personId: startId, depth, ...(question.trim() ? { question: question.trim() } : {}) });
     onStarted();
   };
@@ -110,25 +116,28 @@ function StartBody({ treeId, index, persons, homeId, getLifespanLabel, onAddPers
           </label>
           <fieldset className="mt-4">
             <legend className="mb-2 text-sm text-gray-500 dark:text-gray-400">How far to look</legend>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="divide-y divide-gray-200 overflow-hidden rounded-2xl border border-gray-200 dark:divide-gray-700 dark:border-gray-700">
               {settings.depths.map((d) => (
-                <label key={d.id} className="cursor-pointer rounded-xl border border-gray-200 p-3 text-center text-sm has-checked:border-emerald-600 has-checked:bg-emerald-50 has-focus-visible:outline-2 has-focus-visible:outline-emerald-600 dark:border-gray-700 dark:has-checked:bg-emerald-950/50">
-                  <input type="radio" name="ai-depth" value={d.id} checked={depth === d.id} onChange={() => setDepth(d.id)} className="sr-only" />
-                  <span className="block font-medium text-gray-900 dark:text-gray-100">{d.label}</span>
-                  <span className="block text-xs text-gray-500 dark:text-gray-400">{d.hint}</span>
+                <label key={d.id} className="flex min-h-14 cursor-pointer items-center gap-3 px-4 py-2 has-checked:bg-emerald-50 has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-emerald-600 dark:has-checked:bg-emerald-950/50">
+                  <input type="radio" name="ai-depth" value={d.id} checked={depth === d.id} onChange={() => setDepth(d.id)} className="size-4 shrink-0 accent-emerald-700" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[15px] font-medium text-gray-900 dark:text-gray-100">{d.label}</span>
+                    <span className="block text-sm text-gray-600 dark:text-gray-400">{d.hint}</span>
+                  </span>
+                  <span className="shrink-0 text-sm tabular-nums text-gray-600 dark:text-gray-300">up to {d.credits.toLocaleString()} credits</span>
                 </label>
               ))}
             </div>
           </fieldset>
           {short ? (
-            <Link href="/credits" className={`mt-4 block text-center ${PRIMARY} py-3.5!`}>Get credits</Link>
+            <CreditsHint need={price} className="mt-4" returnTo={`/tree/${treeId}${startId ? `?research=${startId}` : ''}`} onOpen={() => saveDraft(treeId, { depth, question })} />
           ) : (
             <button type="button" onClick={() => void begin()} disabled={view.busy !== null || !startId} className="mt-4 flex w-full items-center justify-center gap-2 rounded-full bg-emerald-700 py-3.5 font-semibold text-white transition-colors hover:bg-emerald-800 disabled:opacity-60">
               <SproutIcon /> {view.busy === 'starting' ? 'Starting…' : 'Start the researcher'}
             </button>
           )}
           <p className="mt-3 text-center text-sm text-gray-500 dark:text-gray-400">
-            Uses at most {price.toLocaleString()} credits{settings.balance !== undefined && ` of your ${settings.balance.toLocaleString()}`}. What is not used comes back.
+            {credits && `You have ${credits.balance.toLocaleString()} credits. `}What the search does not use comes back. You can pause or stop it at any time.
           </p>
         </>
       )}
@@ -146,7 +155,12 @@ function RunBody({ treeId, index, onShowPerson, view, data, run, onNew }: Resear
   const [tab, setTab] = useState<'found' | 'leads' | 'notes'>('found');
   const [confirmUndo, setConfirmUndo] = useState(false);
   const settings = useResearcherStore((s) => s.settings);
+  const uid = useAuthStore((s) => s.user?.uid);
+  const usable = useCreditsStore((s) => s.summary?.usable);
   const active = isActive(run);
+  const paused = run.status === 'paused';
+  const mine = run.userId === uid;
+  const next = settings && settings.depths.length > 0 ? nextDepth(settings.depths, run.creditsLimit, usable) : null;
   const added = data.run?.adds.length ?? 0;
   const leads = data.leads.filter((l) => index.byId.has(l.finding.subjectId)).length;
   const oldest = earliestYear(data.findings);
@@ -157,7 +171,7 @@ function RunBody({ treeId, index, onShowPerson, view, data, run, onNew }: Resear
   ];
   const tabs = [['found', 'Found'], ['leads', `Leads${leads ? ` (${leads})` : ''}`], ['notes', 'Notes']] as const;
   const changed = added > 0 || (data.run?.fills.length ?? 0) > 0;
-  const goOn = () => void startResearcher(treeId, { personId: run.startPersonId, depth: settings?.balance !== undefined && settings.balance < 500 ? 'quick' : 'standard', continueFrom: run.runId, ...(run.question ? { question: run.question } : {}) });
+  const goOn = () => void startResearcher(treeId, { personId: run.startPersonId, depth: next?.id ?? 'quick', continueFrom: run.runId, ...(run.question ? { question: run.question } : {}) });
 
   return (
     <>
@@ -173,8 +187,9 @@ function RunBody({ treeId, index, onShowPerson, view, data, run, onNew }: Resear
         {active ? (
           <div className="mt-3" role="status">
             <ul className="space-y-2">
+              {run.status === 'pausing' && <li className="text-sm text-gray-600 dark:text-gray-300">Pausing after {run.lanes.length > 0 ? 'these' : 'this step'}…</li>}
               {run.status === 'stopping' ? <li className="text-sm text-gray-600 dark:text-gray-300">Finishing up…</li>
-                : run.lanes.length === 0 ? <li className="flex items-center gap-3 text-sm text-gray-600 dark:text-gray-300"><LiveDot /> Getting ready…</li>
+                : run.lanes.length === 0 ? run.status !== 'pausing' && <li className="flex items-center gap-3 text-sm text-gray-600 dark:text-gray-300"><LiveDot /> Getting ready…</li>
                 : run.lanes.map((lane) => (
                   <li key={lane.personId} className="flex items-start gap-3 text-sm">
                     <span className="mt-1.5"><LiveDot /></span>
@@ -184,12 +199,28 @@ function RunBody({ treeId, index, onShowPerson, view, data, run, onNew }: Resear
             </ul>
             <div className="mt-3 flex items-center justify-between gap-3">
               <p className="text-sm text-gray-500 dark:text-gray-400">{run.creditsUsed.toLocaleString()} of {run.creditsLimit.toLocaleString()} credits. You can close this page.</p>
-              <button type="button" onClick={() => void stopResearcher(treeId)} disabled={run.status === 'stopping' || view.busy !== null} className="shrink-0 rounded-full border border-gray-300 px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-100 disabled:opacity-60 dark:border-gray-600 dark:text-gray-100 dark:hover:bg-gray-700">Stop</button>
+              <div className="flex shrink-0 gap-2">
+                {run.status === 'running' && <button type="button" onClick={() => void pauseResearcher(treeId)} disabled={view.busy !== null} className={`${SECONDARY} px-4!`}>Pause</button>}
+                <button type="button" onClick={() => void stopResearcher(treeId)} disabled={run.status === 'stopping' || view.busy !== null} className={`${SECONDARY} px-4!`}>Stop</button>
+              </div>
+            </div>
+          </div>
+        ) : paused ? (
+          <div className="mt-3">
+            <p role="status" className="text-sm leading-relaxed text-gray-600 dark:text-gray-300">
+              Paused. {run.creditsUsed.toLocaleString()} of {run.creditsLimit.toLocaleString()} credits used, and the rest are back in {mine ? 'your' : 'their'} balance.{!mine && ' Only the person who started it can go on with it.'}
+            </p>
+            {mine && <CreditsHint need={MIN_RESUME_CREDITS} className="mt-3" />}
+            <div className="mt-3 flex flex-wrap gap-2">
+              {mine && <button type="button" onClick={() => void resumeResearcher(treeId)} disabled={view.busy !== null} className={PRIMARY}>{view.busy === 'resuming' ? 'Going on…' : 'Go on'}</button>}
+              <button type="button" onClick={() => void stopResearcher(treeId)} disabled={view.busy !== null} className={SECONDARY}>Stop for good</button>
+              {changed && <button type="button" onClick={() => setConfirmUndo(true)} disabled={view.busy !== null} className={SECONDARY}>Undo</button>}
             </div>
           </div>
         ) : (
           <div className="mt-3">
-            <p role="status" className="text-sm leading-relaxed text-gray-600 dark:text-gray-300">{run.message} It used {run.creditsUsed.toLocaleString()} credits.</p>
+            <p role="status" className="text-sm leading-relaxed text-gray-600 dark:text-gray-300">{run.message} It used {run.creditsUsed.toLocaleString()} credits.{run.counts.tasksLeft > 0 && next && ` Going on can use up to ${next.credits.toLocaleString()} more.`}</p>
+            {run.counts.tasksLeft > 0 && next && <CreditsHint need={next.credits} className="mt-3" returnTo={`/tree/${treeId}?research=${run.startPersonId}`} />}
             <div className="mt-3 flex flex-wrap gap-2">
               {run.counts.tasksLeft > 0
                 ? <button type="button" onClick={goOn} disabled={view.busy !== null} className={PRIMARY}>{view.busy === 'starting' ? 'Starting…' : 'Keep going'}</button>

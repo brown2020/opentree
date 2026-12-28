@@ -10,32 +10,38 @@ interface CreditsState {
   error: string | null;
   /** Reload balance, packs, costs, and purchase history from the server. */
   refresh: () => Promise<void>;
-  /** Update the balance after the server reports a new one (assistant request, purchase). */
-  setBalance: (balance: number) => void;
   reset: () => void;
 }
 
 /** The signed-in user's credits. The server is the source of truth; this only mirrors it for display. */
-export const useCreditsStore = create<CreditsState>((set, get) => ({
-  summary: null,
-  loading: false,
-  error: null,
-  refresh: async () => {
-    if (get().loading) return;
+export const useCreditsStore = create<CreditsState>((set) => {
+  let running: Promise<void> | null = null;
+  let again = false;
+  const load = async () => {
     set({ loading: true });
     try {
-      const result = await readApi<CreditsSummary>(await authFetch('/api/credits'));
-      if (result.ok) set({ summary: result.data, error: null });
-      else set({ error: result.message });
+      do {
+        again = false;
+        const result = await readApi<CreditsSummary>(await authFetch('/api/credits'));
+        if (result.ok) set({ summary: result.data, error: null });
+        else set({ error: result.message });
+      } while (again);
     } catch {
       set({ error: 'Could not load your credits.' });
     } finally {
+      running = null;
       set({ loading: false });
     }
-  },
-  setBalance: (balance) => {
-    const summary = get().summary;
-    if (summary) set({ summary: { ...summary, balance } });
-  },
-  reset: () => set({ summary: null, error: null, loading: false }),
-}));
+  };
+  return {
+    summary: null,
+    loading: false,
+    error: null,
+    // An answer already on its way may be from before what just changed, so ask once more after it.
+    refresh: () => {
+      again = running !== null;
+      return (running ??= load());
+    },
+    reset: () => set({ summary: null, error: null, loading: false }),
+  };
+});

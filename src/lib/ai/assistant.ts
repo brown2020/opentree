@@ -6,6 +6,7 @@ import type { CreditedMode } from '@/lib/credits/config';
 import { fromFamilySearch } from './withheld';
 import { buildAiContext, type AiContext, type AiContextInput } from './context';
 import { estimateCostUsd, estimateTokens, type ReserveResult } from './budget';
+import { holdForWork } from '@/lib/credits/hold';
 import { reportedCost } from '@/lib/researcher/meter';
 import { checkGrounding, filterCitations } from './grounding';
 import {
@@ -29,8 +30,8 @@ export const assistantRequestSchema = z.object({
 export type AssistantRequest = z.infer<typeof assistantRequestSchema>;
 
 export interface UsageStore {
-  reserve(input: { uid: string; requestId: string; maxCostUsd: number; capUsd: number; now: number; background?: boolean }): Promise<ReserveResult>;
-  settle(input: { uid: string; requestId: string; costUsd: number; inputTokens: number; outputTokens: number; now: number }): Promise<{ monthSpentUsd: number }>;
+  reserve(input: { uid: string; requestId: string; maxCostUsd: number; capUsd: number; now: number; background?: boolean; paid?: boolean }): Promise<ReserveResult>;
+  settle(input: { uid: string; requestId: string; costUsd: number; /** The part bought credits pay for, outside the monthly budget. */ paidUsd?: number; inputTokens: number; outputTokens: number; now: number }): Promise<{ monthSpentUsd: number }>;
   monthSpent(now: number): Promise<number>;
 }
 
@@ -131,23 +132,11 @@ export async function runAssistant(authorization: string | null, rawBody: unknow
   const maxCostUsd = estimateCostUsd(config.model, inputEstimate, maxOutput);
   const requestId = deps.newRequestId?.() ?? `${now}-${Math.random().toString(36).slice(2, 10)}`;
 
-  let charged: { charged: number; balance: number } | undefined;
-  if (deps.credits) {
-    const cost = deps.credits.costs[req.mode];
-    const debit = await deps.credits.store.debit(user.uid, cost, requestId);
-    if (!debit.ok) {
-      return fail(402, 'insufficient_credits', `This request needs ${cost} credits and you have ${debit.balance}. Buy more credits to keep using the assistant.`, undefined, { balance: debit.balance, cost });
-    }
-    charged = { charged: cost, balance: debit.balance };
-  }
-  const refundCredits = async () => {
-    if (deps.credits && charged) await deps.credits.store.refund(user.uid, requestId).catch(() => undefined);
-  };
-
-  const held = await deps.usage.reserve({ uid: user.uid, requestId, maxCostUsd, capUsd: config.monthlyBudgetUsd, now });
-  if (!held.ok) {
-    await refundCredits();
-    return fail(429, held.code, held.message, held.retryAfterSeconds);
+  const cost = deps.credits?.costs[req.mode] ?? 0;
+  const hold = await holdForWork({ uid: user.uid, key: requestId, credits: cost, usd: maxCostUsd, now }, { credits: deps.credits?.store, usage: deps.usage, capUsd: config.monthlyBudgetUsd });
+  if (!hold.ok) {
+    if (hold.code === 'credits') return fail(402, 'insufficient_credits', `This request needs ${cost} credits and you have ${hold.balance}. Buy more credits to keep using the assistant.`, undefined, { balance: hold.balance, cost });
+    return fail(429, hold.code, hold.message, hold.retryAfterSeconds);
   }
 
   let costUsd = 0;
@@ -167,8 +156,8 @@ export async function runAssistant(authorization: string | null, rawBody: unknow
     inputTokens = result.usage.inputTokens ?? inputEstimate;
     outputTokens = result.usage.outputTokens ?? maxOutput;
     costUsd = reportedCost(result.providerMetadata) ?? estimateCostUsd(config.model, inputTokens, outputTokens);
-    const { monthSpentUsd } = await deps.usage.settle({ uid: user.uid, requestId, costUsd, inputTokens, outputTokens, now });
     const { output, warnings } = postProcess(req.mode, result.output, context, req.draft);
+    const { monthSpentUsd } = await hold.close({ credits: cost, costUsd, inputTokens, outputTokens });
     return {
       status: 200,
       body: {
@@ -179,7 +168,7 @@ export async function runAssistant(authorization: string | null, rawBody: unknow
         livingWithheld: context.livingCount,
         model: config.model,
         usage: { costUsd, monthSpentUsd, capUsd: config.monthlyBudgetUsd },
-        ...(charged ? { credits: charged } : {}),
+        ...(deps.credits ? { credits: { charged: cost, balance: hold.balance } } : {}),
       },
     };
   } catch (error) {
@@ -192,9 +181,8 @@ export async function runAssistant(authorization: string | null, rawBody: unknow
       // The provider may have billed a partial generation; assume the worst.
       costUsd = maxCostUsd;
     }
-    await deps.usage.settle({ uid: user.uid, requestId, costUsd, inputTokens, outputTokens, now }).catch(() => undefined);
     // The user gets nothing from a failed request, so they keep their credits even when the provider billed us.
-    await refundCredits();
+    await hold.close({ credits: 0, costUsd, inputTokens, outputTokens }).catch(() => undefined);
     return mapError(error);
   }
 }

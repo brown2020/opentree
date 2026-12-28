@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import Stripe from 'stripe';
-import { confirmPayment, createPaymentIntent, getCreditsSummary, handleStripeWebhook, type CreditsDeps, type StripeLike } from './handlers';
+import { confirmPayment, createPaymentIntent, getCreditsSummary, handleStripeWebhook, refreshPayments, type CreditsDeps, type StripeLike } from './handlers';
 import { memoryCreditStore } from './memoryStore';
 import type { PaymentIntentLike } from './payments';
 
@@ -139,5 +139,96 @@ describe('handleStripeWebhook', () => {
     const tampered = event({ ...paid('pi_bad1234567', 'u1'), amount: 5, amount_received: 5 });
     expect(await handleStripeWebhook(tampered, sign(tampered), d)).toMatchObject({ status: 200, body: { action: 'rejected_bad_amount' } });
     expect(store.balances.get('u1')).toBeUndefined();
+  });
+});
+
+describe('refunds, disputes, and test payments', () => {
+  const event = (type: string, object: unknown) => JSON.stringify({ id: 'evt_1', object: 'event', type, data: { object } });
+  const send = (payload: string, d: CreditsDeps) => handleStripeWebhook(payload, realStripe.webhooks.generateTestHeaderString({ payload, secret: WEBHOOK_SECRET }), d);
+  const live = (id: string, over: Partial<PaymentIntentLike> = {}): PaymentIntentLike => ({ ...paid(id, 'u1', 9999), livemode: true, ...over });
+
+  /** The production site: a live key, and test credits that count for nothing. */
+  function production(intents: Record<string, PaymentIntentLike>, disputes: { status: string }[] = []) {
+    const { stripe, created } = fakeStripe(intents);
+    stripe.disputes = { list: async () => ({ data: disputes }) };
+    const store = memoryCreditStore(1000, { testMode: false });
+    const onReversed = vi.fn(async () => undefined);
+    return { ...deps({ stripe, store, onReversed, testMode: false }), store, onReversed, intents, created };
+  }
+
+  it('takes credits back when Stripe says the payment was refunded, and stops work it paid for', async () => {
+    const { d, store, intents, onReversed } = production({ pi_live123456: live('pi_live123456') });
+    await confirmPayment(auth(), { paymentIntentId: 'pi_live123456' }, d);
+    expect(store.balances.get('u1')).toBe(11_000);
+    intents.pi_live123456 = live('pi_live123456', { latest_charge: { amount_refunded: 9999 } });
+    const refunded = event('charge.refunded', { id: 'ch_1', payment_intent: 'pi_live123456', amount_refunded: 1 });
+    expect(await send(refunded, d)).toMatchObject({ status: 200, body: { action: 'adjusted' } });
+    expect(await send(refunded, d)).toMatchObject({ body: { action: 'duplicate' } });
+    expect(store.balances.get('u1')).toBe(1000);
+    expect(onReversed).toHaveBeenCalledTimes(1);
+  });
+
+  it('holds credits and new purchases during a dispute, and restores them when it is won', async () => {
+    const disputes = [{ status: 'needs_response' }];
+    const { d, store, intents } = production({ pi_live123456: live('pi_live123456') }, disputes);
+    await confirmPayment(auth(), { paymentIntentId: 'pi_live123456' }, d);
+    await store.debit('u1', 5000, 'x', { usd: 25, maxCapped: 0 });
+    await store.settleDebit('u1', 'x', 5000, { costUsd: 25 });
+    intents.pi_live123456 = live('pi_live123456', { latest_charge: { disputed: true } });
+    await send(event('charge.dispute.created', { id: 'dp_1', payment_intent: 'pi_live123456' }), d);
+    expect(store.balances.get('u1')).toBe(1000);
+    expect(await createPaymentIntent(auth(), { amountCents: 9999 }, d)).toMatchObject({ status: 409, body: { code: 'payment_contested' } });
+    disputes[0].status = 'won';
+    await send(event('charge.dispute.closed', { id: 'dp_1', payment_intent: 'pi_live123456' }), d);
+    expect(store.balances.get('u1')).toBe(6000);
+    expect((await createPaymentIntent(auth(), { amountCents: 9999 }, d)).status).toBe(200);
+  });
+
+  it('ignores charges of other apps and asks Stripe to retry when it cannot be reached', async () => {
+    const { d } = production({ pi_other12345: { ...live('pi_other12345'), metadata: {} } });
+    expect(await send(event('charge.refunded', { payment_intent: 'pi_other12345' }), d)).toMatchObject({ body: { action: 'ignored_other_app' } });
+    expect(await send(event('charge.refunded', { payment_intent: null }), d)).toMatchObject({ body: { action: 'ignored' } });
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    d.stripe!.paymentIntents.retrieve = async () => { throw new Error('network'); };
+    expect((await send(event('payment_intent.succeeded', live('pi_live123456')), d)).status).toBe(500);
+  });
+
+  it('never turns a test payment into credits in production, or shows it there', async () => {
+    const { d, store } = production({ pi_test123456: live('pi_test123456', { livemode: false }), pi_none123456: live('pi_none123456', { livemode: undefined }) });
+    for (const id of ['pi_test123456', 'pi_none123456']) await confirmPayment(auth(), { paymentIntentId: id }, d);
+    expect(store.balances.get('u1')).toBe(1000);
+    expect(await getCreditsSummary(auth(), d)).toMatchObject({ body: { balance: 1000, paid: 0, payments: [] } });
+  });
+
+  it('sorts older purchases by asking Stripe, and leaves what it cannot prove as it is', async () => {
+    const { d, store } = production({ pi_live123456: live('pi_live123456') });
+    const record = (id: string) => ({ paymentIntentId: id, userId: 'u1', amountCents: 9999, currency: 'usd', credits: 10_000, source: 'confirm' as const });
+    store.wallets.set('u1', { credits: 21_000, purchased: 20_000, spent: 0 });
+    store.globalPayments.set('pi_live123456', record('pi_live123456'));
+    store.globalPayments.set('pi_gone123456', record('pi_gone123456'));
+    await refreshPayments('u1', d, { now: 1 });
+    expect(await store.funds('u1')).toMatchObject({ balance: 21_000, paid: 10_000, unverified: 10_000 });
+    d.stripe!.paymentIntents.retrieve = async () => { throw Object.assign(new Error("No such payment_intent: 'pi_gone123456'; a similar object exists in test mode, but a live mode key was used to make this request."), { code: 'resource_missing' }); };
+    await refreshPayments('u1', d, { now: 2 });
+    expect(await store.funds('u1')).toMatchObject({ unverified: 10_000 });
+    await refreshPayments('u1', d, { now: 1_000_000 });
+    expect(await store.funds('u1')).toMatchObject({ balance: 11_000, paid: 10_000, unverified: 0 });
+  });
+
+  it('notices a refund without a webhook before a long run', async () => {
+    const { d, store, intents, onReversed } = production({ pi_live123456: live('pi_live123456') });
+    await confirmPayment(auth(), { paymentIntentId: 'pi_live123456' }, d);
+    intents.pi_live123456 = live('pi_live123456', { latest_charge: { amount_refunded: 9999 } });
+    await refreshPayments('u1', d, { all: true, now: Date.now() + 5000 });
+    expect(await store.funds('u1')).toMatchObject({ balance: 1000, paid: 0 });
+    expect(onReversed).toHaveBeenCalledWith('u1');
+  });
+
+  it('says what can be used when the free allowance is used up', async () => {
+    const { d } = production({ pi_live123456: live('pi_live123456') });
+    d.allowance = { leftUsd: async () => 0, creditsPerUsd: 200 };
+    expect(await getCreditsSummary(auth(), d)).toMatchObject({ body: { balance: 1000, usable: 0 } });
+    await confirmPayment(auth(), { paymentIntentId: 'pi_live123456' }, d);
+    expect(await getCreditsSummary(auth(), d)).toMatchObject({ body: { balance: 11_000, paid: 10_000, usable: 10_000 } });
   });
 });

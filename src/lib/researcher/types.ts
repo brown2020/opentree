@@ -98,12 +98,15 @@ export interface ResearchTask {
   heldUsd?: number;
   /** The attempt that money was held under. */
   heldAttempt?: number;
+  /** Whose money that is: the site's monthly allowance, or credits the person bought. */
+  fund?: 'capped' | 'paid';
   /** What the researcher concluded. */
   summary?: string;
 }
 
-export type RunStatus = 'running' | 'stopping' | 'finished';
-export type RunReason = 'done' | 'budget' | 'stopped' | 'month' | 'error' | 'access';
+/** `pausing` lets the people being researched finish first. */
+export type RunStatus = 'running' | 'pausing' | 'paused' | 'stopping' | 'finished';
+export type RunReason = 'done' | 'paused' | 'budget' | 'stopped' | 'month' | 'error' | 'access';
 
 /** Live progress, readable by the tree's members through the activity collection. */
 export interface RunView {
@@ -165,8 +168,15 @@ export interface RunRecord {
   status: RunStatus;
   reason?: RunReason;
   message?: string;
+  /** What the current stretch may spend and has spent. Going on after a pause begins a new stretch. */
   budgetUsd: number;
   spentUsd: number;
+  /** The part of that covered by bought credits. The rest shares the site's monthly allowance. */
+  paid?: { credits: number; usd: number; spentUsd: number };
+  /** Credits used in earlier stretches, included in `creditsUsed` and `creditsLimit`. */
+  usedBefore?: number;
+  /** The debit that holds this stretch's credits. */
+  holdKey?: string;
   creditsLimit: number;
   creditsUsed: number;
   creditsPerUsd: number;

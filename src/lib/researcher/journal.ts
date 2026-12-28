@@ -62,4 +62,5 @@ export function foldResearcher(entries: AiEntry[], views: RunView[]): Researcher
   };
 }
 
-export const isActive = (view: Pick<RunView, 'status'> | null | undefined) => view?.status === 'running' || view?.status === 'stopping';
+/** Someone is being researched right now. A paused run is not active. */
+export const isActive = (view: Pick<RunView, 'status'> | null | undefined) => view?.status === 'running' || view?.status === 'pausing' || view?.status === 'stopping';

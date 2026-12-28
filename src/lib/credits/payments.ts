@@ -1,4 +1,5 @@
 import { calculateCredits, isAllowedAmount } from './config';
+import type { HoldUse, RefusalReason } from './wallet';
 
 /** Marks PaymentIntents created by OpenTree, so a shared Stripe account's other apps are ignored. */
 export const PAYMENT_APP_TAG = 'opentree';
@@ -10,6 +11,9 @@ export interface PaymentIntentLike {
   amount_received?: number;
   currency: string;
   metadata?: Record<string, string> | null;
+  /** Missing counts as test mode, so it can never stand in for real money. */
+  livemode?: boolean;
+  latest_charge?: { amount_refunded?: number; disputed?: boolean } | string | null;
 }
 
 export interface VerifiedPayment {
@@ -65,20 +69,56 @@ export function verifyPaymentIntent(pi: PaymentIntentLike, expectedUserId?: stri
   return { paymentIntentId: pi.id, userId, amountCents: pi.amount, currency: pi.currency, credits: calculateCredits(pi.amount) };
 }
 
+/** What Stripe says about one of our payments: verified as above, and what has happened to the money since. */
+export interface PaymentState extends VerifiedPayment {
+  live: boolean;
+  refundedCents: number;
+  /** The buyer's bank is contesting the payment, or has taken it back. */
+  disputed: boolean;
+  /** When Stripe was asked, so an older answer that arrives late changes nothing. */
+  asOf?: number;
+}
+
 export interface PaymentRecord {
   paymentIntentId: string;
   amountCents: number;
   credits: number;
   createdAt: number;
-  source: 'confirm' | 'webhook';
+  source: PaymentSource;
+  /** Absent on payments recorded before the mode was. */
+  mode?: 'live' | 'test';
+  refundedCents?: number;
+  disputed?: boolean;
+  asOf?: number;
 }
+export type PaymentSource = 'confirm' | 'webhook';
 
-export type GrantResult =
-  | { status: 'granted'; credits: number; balance: number }
-  | { status: 'duplicate'; credits: number; balance: number }
+export type SyncResult =
+  | { status: 'granted' | 'duplicate' | 'adjusted'; credits: number; balance: number; /** Bought credits were taken back. */ reversed: boolean }
   | { status: 'other_user' };
 
-export type DebitResult = { ok: true; balance: number } | { ok: false; balance: number };
+/** Credits taken for one piece of work, and whose money it may spend. */
+export interface Held { capped: number; paid: number; cappedUsd: number; paidUsd: number }
+export type DebitResult = { ok: true; balance: number; held: Held } | { ok: false; balance: number; reason: RefusalReason };
+
+export interface DebitTerms {
+  /** The most this can cost in AI use. */
+  usd: number;
+  /** How many of the credits may use the site's monthly allowance. The rest must be bought ones. */
+  maxCapped: number;
+  /** Research runs for hours: hold its credits until it says it is done. */
+  keep?: boolean;
+}
+
+export interface Funds {
+  balance: number;
+  /** The part that was bought, and so works when the site's monthly allowance is used up. */
+  paid: number;
+  /** Older purchases that Stripe has not been asked about yet. */
+  unverified: number;
+  /** A purchase is contested and credits from it are owed. No new purchases until that is settled. */
+  blocked: boolean;
+}
 
 /**
  * Where balances live. Firestore implementation: src/lib/server/creditStore.ts
@@ -88,13 +128,14 @@ export type DebitResult = { ok: true; balance: number } | { ok: false; balance: 
 export interface CreditStore {
   /** Current balance; creates the account with the free credits on first use. */
   balance(uid: string): Promise<number>;
-  /** Atomically take `amount` credits, or report the balance if it is too low. `key` must be unique per request. */
-  debit(uid: string, amount: number, key: string): Promise<DebitResult>;
-  /** Return a debit made with `key`, at most once. False if there was nothing to refund. */
-  refund(uid: string, key: string): Promise<boolean>;
+  funds(uid: string): Promise<Funds>;
+  /** Atomically take `amount` credits, or say why not. `key` must be unique per request. */
+  debit(uid: string, amount: number, key: string, terms?: DebitTerms): Promise<DebitResult>;
+  /** Return a debit made with `key`, at most once. What the failed work cost still counts. False if there was nothing to refund. */
+  refund(uid: string, key: string, costUsd?: number): Promise<boolean>;
   /** Close a debit made with `key` at what was really used, returning the rest. Works once; returns the credits given back. */
-  settleDebit(uid: string, key: string, used: number): Promise<number>;
-  /** Add a verified payment's credits exactly once, keyed by PaymentIntent ID. */
-  grantPayment(payment: VerifiedPayment, source: PaymentRecord['source']): Promise<GrantResult>;
+  settleDebit(uid: string, key: string, used: number, spent?: Omit<HoldUse, 'credits'>): Promise<number>;
+  /** Make the balance agree with what Stripe says about a payment. A new payment's credits are added exactly once, keyed by PaymentIntent ID. */
+  syncPayment(payment: PaymentState, source: PaymentSource): Promise<SyncResult>;
   recentPayments(uid: string, limit: number): Promise<PaymentRecord[]>;
 }

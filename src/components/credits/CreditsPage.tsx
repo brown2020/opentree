@@ -2,19 +2,17 @@
 
 import { useEffect } from 'react';
 import Link from 'next/link';
+import type { PaymentRecord } from '@/lib/credits/payments';
 import { useCreditsStore } from '@/lib/stores/creditsStore';
-import { CREDIT_PACKS, DEFAULT_FREE_CREDITS, formatUsd } from '@/lib/credits/config';
+import { DEFAULT_FREE_CREDITS, formatUsd } from '@/lib/credits/config';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import { Covers, EXAMPLE, FULL_PACK, Headline, SMALL_PACKS } from './PackOffer';
 
-const USES = [
-  { key: 'ask' as const, title: 'Ask a question', description: 'An answer grounded in the family’s facts, with citations' },
-  { key: 'research' as const, title: 'Next research steps', description: 'Gaps in the evidence and the records that could fill them' },
-  { key: 'story' as const, title: 'Polish a life story', description: 'Readable prose that keeps every recorded fact' },
-];
+const n = (value: number) => value.toLocaleString('en-US');
 
-/** Balance, credit packs, what the assistant costs, and purchase history (after BotMuseum's pricing page). */
+/** Balance, the credit packs, what credits do, and purchase history. */
 export function CreditsPage() {
-  const { summary, loading, error, refresh } = useCreditsStore();
+  const { summary, error, refresh } = useCreditsStore();
 
   useEffect(() => {
     void refresh();
@@ -23,106 +21,88 @@ export function CreditsPage() {
   if (!summary) {
     return (
       <div className="flex min-h-[50vh] items-center justify-center">
-        {error ? <p className="text-sm text-rose-600 dark:text-rose-400">{error}</p> : <LoadingSpinner size="lg" />}
+        {error ? <p role="alert" className="text-red-800 dark:text-red-300">{error}</p> : <LoadingSpinner size="lg" />}
       </div>
     );
   }
+  const { paymentsEnabled, balance, usable, paid, testMode } = summary;
 
   return (
-    <div className="mx-auto max-w-5xl space-y-8">
-      <section className="text-center">
-        <h1 className="text-3xl font-bold text-gray-900 dark:text-gray-100">AI credits</h1>
-        <p className="mx-auto mt-2 max-w-2xl text-gray-600 dark:text-gray-300">
-          Credits pay for the AI research assistant. Everyone starts with {DEFAULT_FREE_CREDITS.toLocaleString('en-US')} free credits; buy more when you need them. Everything else in OpenTree stays free.
+    <div className="mx-auto max-w-5xl pb-20">
+      <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-2 pt-2">
+        <h1 className="font-serif text-4xl tracking-tight text-gray-900 sm:text-5xl dark:text-gray-100">AI credits</h1>
+        <p className="text-lg text-gray-700 dark:text-gray-200">You have <strong className="font-semibold tabular-nums">{n(balance)} credits</strong></p>
+      </header>
+      {usable < balance && !testMode && (
+        <p role="status" className="mt-4 rounded-2xl bg-amber-50 px-5 py-4 text-[15px] leading-relaxed text-amber-950 dark:bg-amber-950/40 dark:text-amber-100">
+          {paid > 0 ? `Your ${n(paid)} bought credits work now.` : 'Credits you buy work right away.'} Free credits share a monthly allowance with everyone on OpenTree, and it is nearly or fully used up until next month.
         </p>
-        <div className="mt-5 inline-flex items-center gap-2 rounded-full border border-gray-200 bg-white px-5 py-2 shadow-sm dark:border-gray-700 dark:bg-gray-800">
-          <svg className="h-5 w-5 text-amber-500" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z" /></svg>
-          <span className="text-gray-500 dark:text-gray-400">Your balance:</span>
-          <span className="text-lg font-bold tabular-nums text-gray-900 dark:text-gray-100">{summary.balance.toLocaleString('en-US')} credits</span>
-          {loading && <span className="sr-only">Refreshing</span>}
-        </div>
-      </section>
-
-      {!summary.paymentsEnabled && (
-        <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+      )}
+      {!paymentsEnabled && (
+        <p role="status" className="mt-4 rounded-2xl bg-amber-50 px-5 py-4 text-[15px] text-amber-950 dark:bg-amber-950/40 dark:text-amber-100">
           <strong>Payments are not configured yet.</strong> Buying credits is turned off on this server until Stripe keys are added. Your free credits still work.
-        </div>
+        </p>
       )}
 
-      <section aria-labelledby="packs-heading">
-        <h2 id="packs-heading" className="sr-only">Credit packs</h2>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {CREDIT_PACKS.map((pack) => {
-            const requests = Math.floor(pack.credits / summary.costs.ask);
-            return (
-              <div
-                key={pack.amountCents}
-                className={`relative flex flex-col rounded-2xl bg-white p-6 dark:bg-gray-800 ${pack.featured ? 'border-2 border-emerald-500 shadow-lg' : 'border border-gray-200 shadow-sm dark:border-gray-700'}`}
-              >
-                {pack.featured && (
-                  <span className="absolute -top-3 right-5 rounded-full bg-emerald-600 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-white">Biggest pack</span>
-                )}
-                <div className="text-sm font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">{pack.name}</div>
-                <div className="mt-1 text-3xl font-extrabold text-gray-900 dark:text-gray-100">{formatUsd(pack.amountCents)}</div>
-                <div className="mt-1 text-gray-600 dark:text-gray-300">{pack.credits.toLocaleString('en-US')} credits</div>
-                <div className="mt-1 text-xs text-gray-500 dark:text-gray-400">about {requests.toLocaleString('en-US')} questions</div>
-                <div className="mt-auto pt-5">
-                  {summary.paymentsEnabled ? (
-                    <Link
-                      href={`/credits/checkout?amount=${pack.amountCents}`}
-                      className={`block rounded-lg px-4 py-2.5 text-center text-sm font-semibold transition-colors ${pack.featured ? 'bg-emerald-600 text-white hover:bg-emerald-700' : 'border border-emerald-600 text-emerald-700 hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-900/30'}`}
-                    >
-                      Buy {pack.credits.toLocaleString('en-US')} credits
-                    </Link>
-                  ) : (
-                    <span className="block cursor-not-allowed rounded-lg border border-gray-200 px-4 py-2.5 text-center text-sm text-gray-400 dark:border-gray-700">Not available yet</span>
-                  )}
-                </div>
-              </div>
-            );
-          })}
+      <section aria-labelledby="full-pack" className="mt-6 grid gap-8 rounded-3xl bg-white p-6 shadow-sm ring-1 ring-gray-200 sm:p-10 lg:grid-cols-[1fr_1.15fr] lg:gap-14 dark:bg-gray-800 dark:ring-gray-700">
+        <div>
+          <h2 id="full-pack" className="max-w-[24ch] font-serif text-4xl leading-[1.08] tracking-tight text-gray-900 sm:text-5xl dark:text-gray-100"><Headline /></h2>
+          <p className="mt-6 font-serif text-5xl tabular-nums text-gray-900 dark:text-gray-100">{formatUsd(FULL_PACK.amountCents)}</p>
+          <p className="mt-1 text-lg text-gray-700 dark:text-gray-200">once, for {n(FULL_PACK.credits)} credits</p>
+          <Buy enabled={paymentsEnabled} amountCents={FULL_PACK.amountCents} className="mt-6 block rounded-full bg-emerald-700 px-6 py-3.5 text-center font-semibold text-white hover:bg-emerald-800">Get {n(FULL_PACK.credits)} credits</Buy>
+          <p className="mt-3 text-[15px] text-gray-600 dark:text-gray-400">No subscription. Credits never expire.</p>
         </div>
-        <p className="mt-3 text-center text-xs text-gray-500 dark:text-gray-400">One-time purchases through Stripe. Credits never expire. No subscription.</p>
+        <div>
+          <Covers />
+          <p className="border-t border-gray-200 pt-3 text-[15px] leading-relaxed text-gray-600 dark:border-gray-700 dark:text-gray-300">{EXAMPLE}</p>
+        </div>
       </section>
 
-      <section className="rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-700 dark:bg-gray-800" aria-labelledby="uses-heading">
-        <h2 id="uses-heading" className="text-lg font-semibold text-gray-900 dark:text-gray-100">What credits are used for</h2>
-        <ul className="mt-4 grid gap-4 sm:grid-cols-3">
-          {USES.map((u) => (
-            <li key={u.key} className="rounded-xl bg-gray-50 p-4 dark:bg-gray-900/40">
-              <div className="text-sm font-semibold text-gray-900 dark:text-gray-100">{u.title}</div>
-              <div className="mt-1 text-2xl font-bold text-emerald-700 dark:text-emerald-400">{summary.costs[u.key]} credits</div>
-              <div className="mt-1 text-xs text-gray-500 dark:text-gray-400">{u.description}</div>
+      <section aria-labelledby="small-packs" className="mt-10">
+        <h2 id="small-packs" className="font-serif text-2xl text-gray-900 dark:text-gray-100">Start smaller</h2>
+        <ul className="mt-3 divide-y divide-gray-200 border-y border-gray-200 dark:divide-gray-700 dark:border-gray-700">
+          {SMALL_PACKS.map((pack) => (
+            <li key={pack.amountCents} className="flex items-center justify-between gap-4 py-3">
+              <span className="text-lg text-gray-900 dark:text-gray-100">{n(pack.credits)} credits</span>
+              <span className="flex items-center gap-4 sm:gap-6">
+                <span className="text-lg tabular-nums text-gray-700 dark:text-gray-200">{formatUsd(pack.amountCents)}</span>
+                <Buy enabled={paymentsEnabled} amountCents={pack.amountCents} label={`Buy ${n(pack.credits)} credits`} className="flex min-h-11 items-center rounded-full border border-gray-300 px-5 font-medium text-gray-900 hover:border-emerald-700 hover:bg-emerald-50 dark:border-gray-600 dark:text-gray-100 dark:hover:bg-emerald-950/50">Buy</Buy>
+              </span>
             </li>
           ))}
         </ul>
-        <p className="mt-4 text-xs text-gray-500 dark:text-gray-400">
-          If a request fails, its credits are returned automatically. Free record searches, charts, the research hub, and life stories written from your facts never use credits.
+      </section>
+
+      <section aria-labelledby="fair" className="mt-10 max-w-[68ch]">
+        <h2 id="fair" className="font-serif text-2xl text-gray-900 dark:text-gray-100">How credits work</h2>
+        <p className="mt-3 leading-relaxed text-gray-700 dark:text-gray-200">
+          Everyone starts with {n(DEFAULT_FREE_CREDITS)} free credits, which share a monthly allowance with other people. Credits you buy are yours alone and always work. You pay for what a job really used; the rest comes back, and a job that fails costs nothing. Questions about a person take {summary.costs.ask}, suggested next steps {summary.costs.research}, and polishing a life story {summary.costs.story}. The free search, charts, and everything else in OpenTree use no credits.
         </p>
       </section>
 
-      <section className="rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-700 dark:bg-gray-800" aria-labelledby="history-heading">
-        <h2 id="history-heading" className="text-lg font-semibold text-gray-900 dark:text-gray-100">Purchase history</h2>
+      <section className="mt-10" aria-labelledby="history-heading">
+        <h2 id="history-heading" className="font-serif text-2xl text-gray-900 dark:text-gray-100">Purchase history</h2>
         {summary.payments.length === 0 ? (
-          <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">No purchases yet.</p>
+          <p className="mt-2 text-gray-600 dark:text-gray-400">No purchases yet.</p>
         ) : (
-          <table className="mt-3 w-full text-sm">
-            <thead className="text-left text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">
-              <tr><th className="py-2 font-medium">Date</th><th className="font-medium">Amount</th><th className="font-medium">Credits</th><th className="font-medium">Reference</th></tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
-              {summary.payments.map((p) => (
-                <tr key={p.paymentIntentId} className="text-gray-700 dark:text-gray-300">
-                  <td className="py-2">{p.createdAt ? new Date(p.createdAt).toLocaleDateString() : '—'}</td>
-                  <td>{formatUsd(p.amountCents)}</td>
-                  <td>+{p.credits.toLocaleString('en-US')}</td>
-                  <td className="font-mono text-xs text-gray-500 dark:text-gray-400">{p.paymentIntentId.slice(0, 14)}…</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <ul className="mt-3 divide-y divide-gray-200 border-y border-gray-200 dark:divide-gray-700 dark:border-gray-700">
+            {summary.payments.map((p) => (
+              <li key={p.paymentIntentId} className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-0.5 py-3 text-gray-800 dark:text-gray-200">
+                <span className="font-medium">{n(p.credits)} credits{state(p) && <span className="ml-2 text-sm font-normal text-gray-600 dark:text-gray-400">{state(p)}</span>}</span>
+                <span className="text-[15px] tabular-nums text-gray-600 dark:text-gray-400">{formatUsd(p.amountCents)}{p.createdAt ? `, ${new Date(p.createdAt).toLocaleDateString()}` : ''}</span>
+              </li>
+            ))}
+          </ul>
         )}
       </section>
     </div>
   );
+}
+
+const state = (p: PaymentRecord) =>
+  p.disputed ? 'Contested with your bank' : p.refundedCents ? (p.refundedCents >= p.amountCents ? 'Refunded' : `${formatUsd(p.refundedCents)} refunded`) : p.mode === 'test' ? 'Test payment' : '';
+
+function Buy({ enabled, amountCents, label, className, children }: { enabled: boolean; amountCents: number; label?: string; className: string; children: React.ReactNode }) {
+  if (!enabled) return <span className="flex min-h-11 items-center justify-center rounded-full border border-gray-200 px-5 text-gray-500 dark:border-gray-700 dark:text-gray-400">Not available yet</span>;
+  return <Link href={`/credits/checkout?amount=${amountCents}`} aria-label={label} className={className}>{children}</Link>;
 }

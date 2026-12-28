@@ -1,5 +1,4 @@
 import type { NextRequest } from 'next/server';
-import { getCreditSettings } from '@/lib/credits/config';
 import { getResearcherConfig } from '@/lib/researcher/config';
 import { firestoreUsageStore } from '@/lib/server/aiServerDeps';
 import { firestoreCreditStore } from '@/lib/server/creditStore';
@@ -29,7 +28,7 @@ export async function POST(request: NextRequest) {
   try {
     const db = adminDb();
     const result = await handleFamilyRequest(user.uid, parsed.data, file instanceof Blob ? new Uint8Array(await file.arrayBuffer()) : null, {
-      db, config, usage: firestoreUsageStore(db), credits: firestoreCreditStore(getCreditSettings().freeCredits, db),
+      db, config, usage: firestoreUsageStore(db), credits: firestoreCreditStore(db),
     });
     if (!result.ok) return json({ status: result.status, body: result.body });
     const { value, charged, balance } = result;

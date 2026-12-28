@@ -5,7 +5,9 @@ import { authFetch, readApi } from '@/lib/api/authFetch';
 import { MAX_CREDITS } from '@/lib/intake/costs';
 import { copyForReading } from '@/lib/intake/prepare';
 import { useCreditsStore } from '@/lib/stores/creditsStore';
+import { useOfferStore } from '@/lib/stores/offerStore';
 import type { Photo } from '@/lib/types';
+import { CreditsHint } from '@/components/credits/CreditsHint';
 import { Button } from '@/components/ui/Button';
 import { ErrorAlert } from '@/components/ui/ErrorAlert';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
@@ -28,7 +30,10 @@ export function PhotoRestore({ photo, treeId, onKeep, onClose }: PhotoRestorePro
   const [result, setResult] = useState<{ blob: Blob; url: string; charged: string | null } | null>(null);
   const [split, setSplit] = useState(50);
   const [error, setError] = useState<string | null>(null);
+  // The offer cannot be reached over this window, so the window steps aside for it.
+  const offering = useOfferStore((s) => s.offer !== null);
   const balance = useCreditsStore((s) => s.summary?.balance);
+  const short = useCreditsStore((s) => state === 'ask' && s.summary !== null && s.summary.usable < MAX_CREDITS.restore);
   useEffect(() => () => { if (result) URL.revokeObjectURL(result.url); }, [result]);
 
   const restore = async () => {
@@ -76,7 +81,7 @@ export function PhotoRestore({ photo, treeId, onKeep, onClose }: PhotoRestorePro
   };
 
   return (
-    <Modal isOpen onClose={state === 'keeping' ? () => undefined : onClose} title="Restore this photo" size="lg">
+    <Modal isOpen={!offering} onClose={state === 'keeping' ? () => undefined : onClose} title="Restore this photo" size="lg">
       <div className="space-y-5">
         <ErrorAlert message={error} onDismiss={() => setError(null)} />
         {(state === 'ask' || state === 'working') && (
@@ -86,9 +91,10 @@ export function PhotoRestore({ photo, treeId, onKeep, onClose }: PhotoRestorePro
               <input type="checkbox" checked={colorize} disabled={state === 'working'} onChange={(e) => setColorize(e.target.checked)} className="h-5 w-5 accent-emerald-700" />
               Add color to a black-and-white photo
             </label>
-            <p className="text-sm text-gray-600 dark:text-gray-400">The photo is sent to an AI model. This takes about 10 credits and never more than {MAX_CREDITS.restore}{balance === undefined ? '' : `. You have ${balance.toLocaleString()}`}.</p>
+            <p className="text-sm text-gray-600 dark:text-gray-400">The photo is sent to an AI model. This takes about 10 credits and never more than {MAX_CREDITS.restore}{balance === undefined || short ? '' : `. You have ${balance.toLocaleString()}`}.</p>
+            {state === 'ask' && <CreditsHint need={MAX_CREDITS.restore} />}
             <div className="flex flex-wrap items-center gap-3">
-              <Button onClick={() => void restore()} disabled={state === 'working'}>{state === 'working' ? 'Restoring…' : 'Restore'}</Button>
+              {!short && <Button onClick={() => void restore()} disabled={state === 'working'}>{state === 'working' ? 'Restoring…' : 'Restore'}</Button>}
               {state === 'working' ? <span className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400"><LoadingSpinner size="sm" /> This can take a minute.</span> : <Button variant="secondary" onClick={onClose}>Not now</Button>}
             </div>
           </>

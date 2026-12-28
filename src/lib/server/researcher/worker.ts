@@ -1,7 +1,6 @@
 import { after } from 'next/server';
 import { send } from '@vercel/queue';
 import { getResearcherConfig } from '@/lib/researcher/config';
-import { getCreditSettings } from '@/lib/credits/config';
 import { runSlice, type SliceDeps, type SliceResult } from '@/lib/researcher/run';
 import { gatewayModel } from '@/lib/server/gatewayModel';
 import { firestoreUsageStore } from '@/lib/server/aiServerDeps';
@@ -18,7 +17,7 @@ export async function workOnRun(runId: string): Promise<SliceResult> {
   if (!config.enabled) throw new Error(config.reason ?? 'AI research is not configured');
   const db = adminDb();
   const deps: Omit<SliceDeps, 'researcher' | 'checker' | 'tools'> = {
-    store: firestoreRunStore(db, firestoreCreditStore(getCreditSettings().freeCredits, db), runId),
+    store: firestoreRunStore(db, firestoreCreditStore(db), runId),
     usage: firestoreUsageStore(db),
     capUsd: config.monthlyBudgetUsd,
   };

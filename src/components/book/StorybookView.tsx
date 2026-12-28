@@ -4,6 +4,7 @@
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { CreditsHint } from '@/components/credits/CreditsHint';
 import { Button } from '@/components/ui/Button';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { ConfirmModal } from '@/components/ui/Modal';
@@ -166,6 +167,7 @@ function Maker({ treeId, tree, userId, persons, index, getLifespanLabel, onKept 
         <Pages title={draft.title} personName={name} pages={draft.pages.map((p, i) => ({ text: p.text, src: pictures[i]?.url ?? null }))} drawing={busy === 'pictures'} truths={draft.truths} invented={draft.invented}
           onText={busy ? undefined : (i, text) => setDraft({ ...draft, pages: draft.pages.map((p, j) => (j === i ? { ...p, text } : p)) })} />
         {error && <p role="alert" className="mt-8 text-lg text-red-800 dark:text-red-300">{error}</p>}
+        {busy === null && missing > 0 && <CreditsHint need={missing * MAX_CREDITS.picture} className="mt-6 print:hidden" />}
         <div className="mt-8 flex flex-wrap items-center gap-3 print:hidden" aria-live="polite">
           {busy === 'pictures' ? <span className="flex items-center gap-3 text-lg text-gray-700 dark:text-gray-300"><LoadingSpinner size="sm" />Drawing, {draft.pages.length - missing} of {draft.pages.length} pictures done</span> : (
             <>
@@ -185,6 +187,7 @@ function Maker({ treeId, tree, userId, persons, index, getLifespanLabel, onKept 
       <div className="mt-7">
         {past.length === 0 ? <p className="text-lg text-gray-700 dark:text-gray-300">Storybooks are only made about people who have died, and there are none in this tree yet.</p> : !person ? <ChoosePerson likely={likely} persons={past} getLifespanLabel={getLifespanLabel} onChoose={(id) => setPerson(index.byId.get(id) ?? null)} /> : (
           <>
+            {!busy && <CreditsHint need={MAX_CREDITS.story + 8 * MAX_CREDITS.picture} className="mb-6" />}
             <div className="flex flex-wrap items-center gap-4">
               <Button size="lg" className={big} disabled={busy !== null} onClick={() => void make()}>{busy ? 'Writing the story…' : 'Make the storybook'}</Button>
               {busy ? <LoadingSpinner size="sm" /> : <button type="button" onClick={() => { setPerson(null); setError(null); }} className={quiet}>Someone else</button>}

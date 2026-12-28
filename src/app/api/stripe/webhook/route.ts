@@ -7,8 +7,8 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 /**
- * POST /api/stripe/webhook: register for `payment_intent.succeeded`. The raw
- * body is needed to check the Stripe signature, so it is read as text.
+ * POST /api/stripe/webhook: payments, refunds, and disputes (the events to
+ * register for are in docs/PAYMENTS.md). The raw body is needed to check the Stripe signature, so it is read as text.
  */
 export async function POST(request: NextRequest) {
   const raw = await request.text();

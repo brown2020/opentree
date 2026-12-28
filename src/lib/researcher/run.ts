@@ -10,7 +10,7 @@ import { buildBrief } from './brief';
 import { checkFinding } from './check';
 import { assessProposal, findingLife, findingLine, findingName, findingStep, type AssessContext, type Proposal, type StepSource } from './findings';
 import { createMeter, type Meter } from './meter';
-import { nextTask, queueTask, rankOf, retryTask, taskFor } from './tasks';
+import { nextTask, queueTask, rankOf, retryTask, slimTask, taskFor } from './tasks';
 import type { AiEntry, Finding, Grade, ReadSource, ResearchTask, RunReason, RunRecord } from './types';
 
 /**
@@ -24,8 +24,8 @@ export interface TreeData { persons: Person[]; relationships: Relationship[] }
 export interface RunStore {
   /** Take the run for this worker. `busy` when another one has it, null when there is nothing to do. */
   claim(leaseId: string, leaseMs: number): Promise<RunRecord | 'busy' | null>;
-  /** Save progress and the public view of it. Returns whether the user asked to stop. False `held` means another worker took over. */
-  save(run: RunRecord, lanes: Lane[]): Promise<{ held: boolean; stop: boolean }>;
+  /** Save progress and the public view of it. Returns whether the user asked to stop or pause. False `held` means another worker took over. */
+  save(run: RunRecord, lanes: Lane[]): Promise<{ held: boolean; stop: boolean; pause?: boolean }>;
   loadTree(): Promise<TreeData | null>;
   /** People research added before, and leads the user turned down. */
   loadHistory(): Promise<{ added: Set<string>; dismissed: Set<string>; leads: Set<string> }>;
@@ -36,7 +36,7 @@ export interface RunStore {
   /** Write tree changes and their journal entry together. Null when the tree changed so that they no longer apply. */
   commit(step: StepWrite, sources: StepSource[], entry: AiEntry, added: Set<string>): Promise<{ entry: AiEntry; created: Person[]; relationships: Relationship[] } | null>;
   journal(entry: AiEntry): Promise<void>;
-  /** Close the run and give back unused credits. */
+  /** Close the run, or leave it paused, and give back unused credits. */
   finish(run: RunRecord): Promise<void>;
 }
 
@@ -59,7 +59,7 @@ export interface SliceDeps {
   taskCapUsd?: number;
 }
 
-export type SliceResult = 'none' | 'busy' | 'more' | 'finished';
+export type SliceResult = 'none' | 'busy' | 'more' | 'finished' | 'paused';
 
 export const TASK_CAP_USD = 0.3;
 const MIN_TASK_USD = 0.06;
@@ -78,7 +78,7 @@ export async function runSlice(leaseId: string, deps: SliceDeps): Promise<SliceR
   const abort = new AbortController();
   const hardStop = setTimeout(() => abort.abort(new Error('Out of time')), hardMs);
   const doing = new Map<string, Lane>();
-  let stopReason: RunReason | null = run.status === 'stopping' ? 'stopped' : null;
+  let stopReason: RunReason | null = run.status === 'stopping' ? 'stopped' : run.status === 'pausing' ? 'paused' : null;
   let lost = false;
   let saving: Promise<void> = Promise.resolve();
   let lastSave = 0;
@@ -87,12 +87,14 @@ export async function runSlice(leaseId: string, deps: SliceDeps): Promise<SliceR
     if (lost || (!force && now() - lastSave < 3000)) return saving;
     lastSave = now();
     run.beatAt = now();
-    run.creditsUsed = Math.min(run.creditsLimit, Math.ceil(run.spentUsd * run.creditsPerUsd));
+    run.creditsUsed = (run.usedBefore ?? 0) + usedCredits(run).credits;
     saving = saving.catch(() => undefined).then(async () => {
       if (lost) return;
-      const { held, stop } = await store.save(run, [...doing.values()]);
+      const { held, stop, pause } = await store.save(run, [...doing.values()]);
       if (!held) { lost = true; abort.abort(new Error('Another worker took over')); }
-      else if (stop && !stopReason) { stopReason = 'stopped'; abort.abort(new Error('Stopped')); }
+      else if (stop && (!stopReason || stopReason === 'paused')) { stopReason = 'stopped'; abort.abort(new Error('Stopped')); }
+      // Pausing starts nobody new, and lets the people in progress finish.
+      else if (pause) stopReason ??= 'paused';
     });
     return saving;
   };
@@ -102,10 +104,10 @@ export async function runSlice(leaseId: string, deps: SliceDeps): Promise<SliceR
   try {
     // A previous worker died: what it was spending is unknown, so it counts in full.
     for (const task of run.tasks.filter((t) => t.state === 'doing')) {
-      run.spentUsd += task.heldUsd ?? 0;
-      await usage.settle({ uid: run.userId, requestId: requestId(run, task), costUsd: task.heldUsd ?? 0, inputTokens: 0, outputTokens: 0, now: now() }).catch(() => undefined);
+      await charge(task, task.heldUsd ?? 0, 0, 0).catch(() => undefined);
       task.heldUsd = undefined;
       task.heldAttempt = undefined;
+      task.fund = undefined;
       retryTask(task, task.angle ?? 'Begin again; the last attempt was cut off.', []);
     }
 
@@ -205,32 +207,41 @@ export async function runSlice(leaseId: string, deps: SliceDeps): Promise<SliceR
       } finally {
         doing.delete(task.id);
         if (!lost) {
-          run.spentUsd += meter.usd();
-          await usage.settle({ uid: run.userId, requestId: requestId(run, task, task.heldAttempt), costUsd: meter.usd(), inputTokens: meter.inputTokens(), outputTokens: meter.outputTokens(), now: now() }).catch((e) => console.error('Settling research cost failed', e));
+          await charge(task, meter.usd(), meter.inputTokens(), meter.outputTokens()).catch((e) => console.error('Settling research cost failed', e));
           task.heldUsd = undefined;
           task.heldAttempt = undefined;
+          task.fund = undefined;
+          if (task.state === 'done' || task.state === 'stalled') slimTask(task);
           await save(true).catch(() => undefined);
         }
       }
     };
 
     const active = new Set<Promise<void>>();
-    const held = () => run.tasks.reduce((sum, t) => sum + (t.state === 'doing' ? t.heldUsd ?? 0 : 0), 0);
+    const held = (fund: Fund) => run.tasks.reduce((sum, t) => sum + (t.state === 'doing' && (t.fund ?? 'capped') === fund ? t.heldUsd ?? 0 : 0), 0);
+    const room = (fund: Fund) => {
+      const { paid } = run;
+      const left = fund === 'paid' ? (paid ? paid.usd - paid.spentUsd : 0) : run.budgetUsd - run.spentUsd - (paid ? paid.usd - paid.spentUsd : 0);
+      return Math.min(taskCapUsd, (left - held(fund)) / HOLD_FACTOR);
+    };
+    let monthUsedUp = false;
     await save(true);
     for (;;) {
       while (!stopReason && !lost && !abort.signal.aborted && active.size < lanes && now() - began < softMs) {
         const task = nextTask(run.tasks);
         if (!task) break;
-        const cap = Math.min(taskCapUsd, (run.budgetUsd - run.spentUsd - held()) / HOLD_FACTOR);
-        if (cap < MIN_TASK_USD) { if (active.size === 0) stopReason = 'budget'; break; }
-        task.state = 'doing';
-        task.heldUsd = cap * HOLD_FACTOR;
-        task.heldAttempt = task.attempt;
-        const ok = await usage.reserve({ uid: run.userId, requestId: requestId(run, task), maxCostUsd: task.heldUsd, capUsd: deps.capUsd, now: now(), background: true });
-        if (!ok.ok) {
-          Object.assign(task, { state: 'todo', heldUsd: undefined, heldAttempt: undefined });
-          if (active.size === 0) stopReason = 'month';
-          break;
+        // Free credits go first, while the site's monthly allowance lasts. Bought ones do not depend on it.
+        const fund: Fund = !monthUsedUp && room('capped') >= MIN_TASK_USD ? 'capped' : 'paid';
+        const cap = room(fund);
+        if (cap < MIN_TASK_USD) { if (active.size === 0) stopReason = monthUsedUp ? 'month' : 'budget'; break; }
+        Object.assign(task, { state: 'doing', heldUsd: cap * HOLD_FACTOR, heldAttempt: task.attempt, fund });
+        if (fund === 'capped') {
+          const ok = await usage.reserve({ uid: run.userId, requestId: requestId(run, task), maxCostUsd: task.heldUsd!, capUsd: deps.capUsd, now: now(), background: true });
+          if (!ok.ok) {
+            Object.assign(task, { state: 'todo', heldUsd: undefined, heldAttempt: undefined, fund: undefined });
+            monthUsedUp = true;
+            continue;
+          }
         }
         const job: Promise<void> = work(task, cap).finally(() => active.delete(job));
         active.add(job);
@@ -240,8 +251,8 @@ export async function runSlice(leaseId: string, deps: SliceDeps): Promise<SliceR
     }
     await saving.catch(() => undefined);
     if (lost) return 'none';
+    if (!nextTask(run.tasks) && (!stopReason || stopReason === 'paused')) return await finish('done', MESSAGES.done);
     if (stopReason) return await finish(stopReason, run.message ?? MESSAGES[stopReason]);
-    if (!nextTask(run.tasks)) return await finish('done', MESSAGES.done);
     run.leaseId = null;
     run.leaseUntil = 0;
     await store.save(run, []);
@@ -251,22 +262,40 @@ export async function runSlice(leaseId: string, deps: SliceDeps): Promise<SliceR
     clearInterval(heartbeat);
   }
 
+  /** Count what one person's research cost, against whoever pays for it. */
+  async function charge(task: ResearchTask, costUsd: number, inputTokens: number, outputTokens: number): Promise<void> {
+    run.spentUsd += costUsd;
+    const paid = task.fund === 'paid' && run.paid;
+    if (paid) paid.spentUsd += costUsd;
+    await usage.settle({ uid: run.userId, requestId: requestId(run, task), ...(paid ? { costUsd: 0, paidUsd: costUsd } : { costUsd }), inputTokens, outputTokens, now: now() });
+  }
+
   async function finish(reason: RunReason, message: string): Promise<SliceResult> {
-    run.status = 'finished';
+    run.status = reason === 'paused' ? 'paused' : 'finished';
     run.reason = reason;
     run.message = message;
     run.beatAt = now();
-    run.creditsUsed = Math.min(run.creditsLimit, Math.ceil(run.spentUsd * run.creditsPerUsd));
+    run.creditsUsed = (run.usedBefore ?? 0) + usedCredits(run).credits;
     await store.finish(run);
-    return 'finished';
+    return run.status === 'paused' ? 'paused' : 'finished';
   }
 }
 
+type Fund = 'capped' | 'paid';
+
+/** What the current stretch has used: all credits, and the bought ones among them with what they cost. */
+export function usedCredits(run: Pick<RunRecord, 'creditsLimit' | 'usedBefore' | 'spentUsd' | 'creditsPerUsd' | 'paid'>): { credits: number; paid: { credits: number; usd: number } } {
+  const toCredits = (usd: number) => Math.ceil(usd * run.creditsPerUsd - 1e-6);
+  const paid = run.paid ? { credits: Math.min(run.paid.credits, toCredits(run.paid.spentUsd)), usd: run.paid.spentUsd } : { credits: 0, usd: 0 };
+  return { credits: Math.min(run.creditsLimit - (run.usedBefore ?? 0), toCredits(run.spentUsd)), paid };
+}
+
 const MESSAGES: Record<RunReason, string> = {
+  paused: 'Paused. Everything found so far is saved, and unused credits are back in your balance.',
   done: 'Every line that can be followed for now has been followed.',
   budget: 'Reached the credits set for this research. There is more to look for.',
   stopped: 'Stopped. Everything found so far is saved.',
-  month: 'OpenTree has reached its AI budget for this month. Research can go on next month.',
+  month: 'This month’s free AI use for everyone on OpenTree is used up. Research can go on next month, or right away with credits you buy.',
   error: 'The AI service had a problem. Everything found so far is saved.',
   access: 'Research stopped because this tree can no longer be edited.',
 };

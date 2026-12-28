@@ -23,7 +23,7 @@ export function firestoreUsageStore(db: Firestore = adminDb()): UsageStore {
     return { month, user: month.collection('users').doc(uid) };
   };
   return {
-    async reserve({ uid, requestId, maxCostUsd, capUsd, now, background }) {
+    async reserve({ uid, requestId, maxCostUsd, capUsd, now, background, paid }) {
       const r = refs(uid, now);
       return db.runTransaction(async (tx) => {
         const [m, u] = await Promise.all([tx.get(r.month), tx.get(r.user)]);
@@ -35,6 +35,7 @@ export function firestoreUsageStore(db: Firestore = adminDb()): UsageStore {
           capUsd,
           now,
           background,
+          paid,
         });
         if (result.ok) {
           tx.set(r.month, { ...result.month, capUsd, updatedAt: now });
@@ -43,7 +44,7 @@ export function firestoreUsageStore(db: Firestore = adminDb()): UsageStore {
         return result;
       });
     },
-    async settle({ uid, requestId, costUsd, inputTokens, outputTokens, now }) {
+    async settle({ uid, requestId, costUsd, paidUsd, inputTokens, outputTokens, now }) {
       const r = refs(uid, now);
       return db.runTransaction(async (tx) => {
         const [m, u] = await Promise.all([tx.get(r.month), tx.get(r.user)]);
@@ -52,6 +53,7 @@ export function firestoreUsageStore(db: Firestore = adminDb()): UsageStore {
           user: { ...EMPTY_USER, ...(u.data() as Partial<UserUsage> | undefined) },
           requestId,
           costUsd,
+          paidUsd,
           inputTokens,
           outputTokens,
         });
@@ -159,7 +161,7 @@ export function serverAssistantDeps(config: AssistantDeps['config']): AssistantD
   return {
     config,
     verifyToken: verifyIdToken,
-    credits: { store: firestoreCreditStore(credits.freeCredits), costs: credits.costs },
+    credits: { store: firestoreCreditStore(), costs: credits.costs },
     getRole: (treeId, uid) => treeRole(treeId, uid, getDb()),
     loadData: (treeId, personId) => loadContextData(treeId, personId, getDb()),
     usage: {

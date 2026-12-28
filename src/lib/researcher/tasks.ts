@@ -5,7 +5,8 @@ import { siblingsOf, type FamilyIndex } from '@/lib/tree/familyIndex';
 import { fromFamilySearch } from '@/lib/ai/withheld';
 import type { RelationKind, ResearchTask } from './types';
 
-const MAX_TASKS = 150;
+/** More than the largest run gets through, and little enough to save in one record. */
+export const MAX_TASKS = 500;
 /** Records that name ordinary people get very thin before this. */
 const EARLIEST_YEAR = 1400;
 
@@ -57,6 +58,13 @@ export function queueTask(tasks: ResearchTask[], task: ResearchTask): void {
   const known = tasks.find((t) => t.personId === task.personId);
   if (known?.state === 'todo') known.rank = Math.min(known.rank, task.rank);
   if (!known && tasks.length < MAX_TASKS) tasks.push(task);
+}
+
+/** Long runs keep hundreds of people, so forget what only mattered while someone was being researched. */
+export function slimTask(task: ResearchTask): void {
+  task.tried = [];
+  delete task.angle;
+  if (task.summary) task.summary = task.summary.slice(0, 200);
 }
 
 /** Give a person another go with a different idea. Two attempts are the limit. */

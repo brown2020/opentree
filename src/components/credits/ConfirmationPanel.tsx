@@ -2,103 +2,63 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { confirmCredits, type Confirmation } from '@/lib/credits/confirm';
+import { safeReturnPath } from '@/lib/credits/returnPath';
 import { useAuthStore } from '@/lib/stores/authStore';
 import { useCreditsStore } from '@/lib/stores/creditsStore';
-import { authFetch, readApi } from '@/lib/api/authFetch';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 
-const MAX_ATTEMPTS = 4;
-const RETRY_DELAY_MS = 2500;
-const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const PRIMARY = 'block rounded-full bg-emerald-700 px-5 py-3 font-semibold text-white hover:bg-emerald-800';
+const SECONDARY = 'block rounded-full border border-gray-300 px-5 py-3 font-medium text-gray-800 hover:bg-gray-100 dark:border-gray-600 dark:text-gray-100 dark:hover:bg-gray-700';
 
-type Status = 'processing' | 'succeeded' | 'error';
-
-/**
- * After Stripe redirects back: confirm the PaymentIntent with the server,
- * retrying briefly because a fresh payment can lag before Stripe reports it
- * as succeeded (BotMuseum's PaymentConfirmationPage). The webhook also
- * credits the payment, so a closed tab never loses credits.
- */
-export function ConfirmationPanel({ paymentIntentId, redirectStatus }: { paymentIntentId: string; redirectStatus: string | null }) {
-  const user = useAuthStore((s) => s.user);
+/** After a payment that left the page: add the credits, then offer the way back to where the buyer was. */
+export function ConfirmationPanel({ paymentIntentId, redirectStatus, returnTo }: { paymentIntentId: string; redirectStatus: string | null; returnTo: string | null }) {
+  const uid = useAuthStore((s) => s.user?.uid);
   const initialized = useAuthStore((s) => s.initialized);
   const refresh = useCreditsStore((s) => s.refresh);
-  const [status, setStatus] = useState<Status>('processing');
-  const [creditsAdded, setCreditsAdded] = useState(0);
-  const [balance, setBalance] = useState<number | null>(null);
-  const [message, setMessage] = useState('');
+  const [answer, setAnswer] = useState<Confirmation | null>(null);
+  const failed = !paymentIntentId ? 'No payment reference found.' : redirectStatus === 'failed' ? 'The payment did not go through. You have not been charged.' : null;
 
   useEffect(() => {
-    if (!paymentIntentId) {
-      setStatus('error');
-      setMessage('No payment reference found.');
-      return;
-    }
-    if (redirectStatus === 'failed') {
-      setStatus('error');
-      setMessage('The payment did not go through. You have not been charged.');
-      return;
-    }
-    if (!initialized || !user) return;
+    if (failed || !initialized || !uid) return;
     let cancelled = false;
-    (async () => {
-      let last = 'Payment confirmation failed.';
-      for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-        const result = await readApi<{ creditsAdded: number; balance: number }>(
-          await authFetch('/api/credits/confirm', { method: 'POST', body: JSON.stringify({ paymentIntentId }) })
-        ).catch(() => ({ ok: false as const, code: 'network', message: 'Could not reach the server.' }));
-        if (cancelled) return;
-        if (result.ok) {
-          setCreditsAdded(result.data.creditsAdded);
-          setBalance(result.data.balance);
-          setStatus('succeeded');
-          void refresh();
-          return;
-        }
-        last = result.message;
-        // Only a not-yet-succeeded payment is worth waiting for.
-        if (result.code !== 'not_succeeded' && result.code !== 'network' && result.code !== 'confirm_failed') break;
-        if (attempt < MAX_ATTEMPTS - 1) await delay(RETRY_DELAY_MS);
-        if (cancelled) return;
-      }
-      setStatus('error');
-      setMessage(last);
-    })();
+    void confirmCredits(paymentIntentId, () => cancelled).then((confirmed) => {
+      if (cancelled) return;
+      setAnswer(confirmed);
+      if (confirmed.ok) void refresh();
+    });
     return () => {
       cancelled = true;
     };
-  }, [paymentIntentId, redirectStatus, initialized, user, refresh]);
+  }, [paymentIntentId, failed, initialized, uid, refresh]);
 
+  const back = safeReturnPath(returnTo);
+  const result: Confirmation | null = failed ? { ok: false, message: failed } : answer;
   return (
-    <div className="mx-auto max-w-md rounded-2xl border border-gray-200 bg-white p-8 text-center shadow-sm dark:border-gray-700 dark:bg-gray-800">
-      {status === 'processing' && (
-        <div role="status" className="space-y-4">
+    <div className="mx-auto mt-6 max-w-md rounded-3xl bg-white p-8 text-center shadow-sm ring-1 ring-gray-200 dark:bg-gray-800 dark:ring-gray-700">
+      {!result ? (
+        <div role="status" className="space-y-4 py-6">
           <div className="flex justify-center"><LoadingSpinner size="lg" /></div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">Confirming your payment…</h1>
-          <p className="text-gray-600 dark:text-gray-300">Adding your credits. This takes a few seconds.</p>
+          <h1 className="font-serif text-3xl text-gray-900 dark:text-gray-100">Adding your credits…</h1>
         </div>
-      )}
-      {status === 'succeeded' && (
-        <div className="space-y-4">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-600 dark:bg-emerald-900/40">
-            <svg className="h-8 w-8" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" /></svg>
+      ) : result.ok ? (
+        <>
+          <h1 className="font-serif text-4xl tracking-tight text-balance text-gray-900 dark:text-gray-100">{result.creditsAdded.toLocaleString('en-US')} credits added</h1>
+          <p className="mt-3 text-[17px] text-gray-600 dark:text-gray-300">Payment successful. You have {result.balance.toLocaleString('en-US')}.</p>
+          <div className="mt-7 flex flex-col gap-2">
+            <Link href={back} className={PRIMARY}>{back === '/' ? 'Back to my trees' : 'Go on where you were'}</Link>
+            {back !== '/credits' && <Link href="/credits" className={SECONDARY}>View credits</Link>}
           </div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">Payment successful</h1>
-          <p className="rounded-lg bg-emerald-50 px-4 py-3 font-semibold text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300">
-            {creditsAdded.toLocaleString('en-US')} credits added{balance !== null ? ` · balance ${balance.toLocaleString('en-US')}` : ''}
-          </p>
-          <div className="flex flex-col gap-2">
-            <Link href="/" className="rounded-lg bg-emerald-600 px-4 py-2.5 font-medium text-white hover:bg-emerald-700">Back to my trees</Link>
-            <Link href="/credits" className="rounded-lg border border-gray-200 px-4 py-2.5 text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-700">View credits</Link>
+        </>
+      ) : (
+        <div role="alert">
+          <h1 className="font-serif text-3xl text-gray-900 dark:text-gray-100">Payment issue</h1>
+          <p className="mt-3 text-gray-700 dark:text-gray-200">{result.message}</p>
+          <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">If you were charged, your credits will be added automatically within a few minutes. Check your balance before buying again.</p>
+          <div className="mt-6 flex flex-col gap-2">
+            <Link href="/credits" className={PRIMARY}>Back to credits</Link>
+            {back !== '/' && back !== '/credits' && <Link href={back} className={SECONDARY}>Go back to where you were</Link>}
           </div>
-        </div>
-      )}
-      {status === 'error' && (
-        <div className="space-y-4" role="alert">
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">Payment issue</h1>
-          <p className="text-gray-600 dark:text-gray-300">{message}</p>
-          <p className="text-sm text-gray-500 dark:text-gray-400">If you were charged, your credits will be added automatically within a few minutes. Check your balance before buying again.</p>
-          <Link href="/credits" className="block rounded-lg border border-gray-200 px-4 py-2.5 text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-700">Back to credits</Link>
         </div>
       )}
     </div>

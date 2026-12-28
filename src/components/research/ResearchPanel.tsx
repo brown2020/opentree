@@ -44,6 +44,8 @@ export function ResearchPanel(props: ResearchPanelProps) {
   const sources = useResearchStore((s) => s.sources);
   const settings = useResearcherStore((s) => s.settings);
   const ai = useResearcherStore((s) => s.views[tree.id]?.data);
+  // A link to research someone means the AI researcher, whatever was looked at last.
+  const sentHere = useResearcherStore((s) => s.startWith !== null && props.index.byId.has(s.startWith));
   const [picked, setPicked] = useState<'ai' | 'free' | null>(null);
 
   useEffect(() => {
@@ -55,7 +57,7 @@ export function ResearchPanel(props: ResearchPanelProps) {
   const run = view?.state?.latest;
   const hasRun = run && !run.undone && view.phase !== 'idle';
   const freeBusy = view?.phase === 'running' || view?.phase === 'starting';
-  const mode = picked ?? (isActive(ai?.view) ? 'ai' : freeBusy || settings?.enabled === false || (hasRun && !ai?.view) ? 'free' : 'ai');
+  const mode = picked ?? (isActive(ai?.view) ? 'ai' : freeBusy || settings?.enabled === false || (hasRun && !ai?.view && !sentHere) ? 'free' : 'ai');
   return (
     <aside
       id="research-panel"

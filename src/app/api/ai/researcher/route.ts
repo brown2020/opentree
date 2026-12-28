@@ -1,5 +1,5 @@
 import type { NextRequest } from 'next/server';
-import { getCreditSettings } from '@/lib/credits/config';
+import { refreshPayments } from '@/lib/credits/handlers';
 import { getResearcherConfig, RESEARCH_DEPTHS } from '@/lib/researcher/config';
 import { firestoreUsageStore, treeRole } from '@/lib/server/aiServerDeps';
 import { firestoreCreditStore } from '@/lib/server/creditStore';
@@ -8,6 +8,7 @@ import { requireResearcher, withinRateLimit } from '@/lib/server/research/access
 import { handleResearchRequest, researchRequestSchema } from '@/lib/server/researcher/service';
 import { forgetRuns } from '@/lib/server/researcher/runStore';
 import { dispatchRun } from '@/lib/server/researcher/worker';
+import { serverCreditsDeps } from '@/lib/server/stripe';
 import { json, serverError } from '@/lib/server/routeJson';
 
 export const runtime = 'nodejs';
@@ -22,18 +23,10 @@ export async function GET(request: NextRequest) {
   const user = await requireResearcher(request);
   if (!user) return json(SIGN_IN);
   const config = getResearcherConfig();
-  const base = { enabled: config.enabled, reason: config.reason, testModel: config.fakeModel, depths: RESEARCH_DEPTHS };
-  if (!config.enabled) return json({ status: 200, body: base });
-  try {
-    const db = adminDb();
-    const [balance, spent] = await Promise.all([firestoreCreditStore(getCreditSettings().freeCredits, db).balance(user.uid), firestoreUsageStore(db).monthSpent(Date.now())]);
-    return json({ status: 200, body: { ...base, balance, monthLeftUsd: Math.max(0, config.monthlyBudgetUsd - spent) } });
-  } catch (error) {
-    return serverError(error, 'Reading researcher settings');
-  }
+  return json({ status: 200, body: { enabled: config.enabled, reason: config.reason, testModel: config.fakeModel, depths: RESEARCH_DEPTHS } });
 }
 
-/** Start, stop, or wake a run. The work itself happens in the queue consumer. */
+/** Start, stop, pause, resume, or wake a run. The work itself happens in the queue consumer. */
 export async function POST(request: NextRequest) {
   const user = await requireResearcher(request);
   if (!user) return json(SIGN_IN);
@@ -45,7 +38,8 @@ export async function POST(request: NextRequest) {
   try {
     const db = adminDb();
     return json(await handleResearchRequest(user.uid, parsed.data, {
-      db, config, usage: firestoreUsageStore(db), credits: firestoreCreditStore(getCreditSettings().freeCredits, db), dispatch: dispatchRun,
+      db, config, usage: firestoreUsageStore(db), credits: firestoreCreditStore(db), dispatch: dispatchRun,
+      checkPayments: (uid) => refreshPayments(uid, serverCreditsDeps(), { all: true }),
     }));
   } catch (error) {
     return serverError(error, 'AI research');
@@ -62,7 +56,7 @@ export async function DELETE(request: NextRequest) {
   try {
     const db = adminDb();
     if ((await treeRole(treeId, user.uid, db)) !== 'owner') return json({ status: 403, body: { code: 'forbidden', message: 'Only the owner can delete a tree.' } });
-    await forgetRuns(db, firestoreCreditStore(getCreditSettings().freeCredits, db), treeId);
+    await forgetRuns(db, firestoreCreditStore(db), treeId);
     return json({ status: 200, body: { ok: true } });
   } catch (error) {
     return serverError(error, 'Forgetting AI research');

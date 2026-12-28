@@ -9,7 +9,9 @@ import { recordSearchLinks } from '@/lib/ai/searchLinks';
 import { isTreatedAsLiving } from '@/lib/utils/personPrivacy';
 import { storyAsBiography } from '@/lib/book/biography';
 import { getPerson, updatePerson } from '@/lib/firebase/firestore';
+import { useCreditsStore } from '@/lib/stores/creditsStore';
 import { useTreeStore } from '@/lib/stores/treeStore';
+import { CreditsHint } from '@/components/credits/CreditsHint';
 import { useAiAssistant } from '@/lib/hooks/useAiAssistant';
 
 const CONSENT_KEY = 'opentree:ai-consent:v1';
@@ -47,7 +49,7 @@ function readConsent(): boolean {
  * server checks this again. Living people are never sent to the model.
  */
 export function AiAssistantPanel({ treeId, person, draftStory }: AiAssistantPanelProps) {
-  const { status, statusError, pending, results, error, run } = useAiAssistant();
+  const { status, statusError, pending, results, error, clearError, run } = useAiAssistant();
   const [mode, setMode] = useState<AssistantMode>('ask');
   const [question, setQuestion] = useState('');
   const [draft, setDraft] = useState('');
@@ -56,6 +58,9 @@ export function AiAssistantPanel({ treeId, person, draftStory }: AiAssistantPane
   const living = isTreatedAsLiving(person);
   const name = `${person.firstName} ${person.lastName}`.trim();
   const links = useMemo(() => recordSearchLinks(person), [person]);
+
+  const summary = useCreditsStore((s) => s.summary);
+  const short = summary && status?.credits && summary.usable < status.credits.costs[mode];
 
   const consent = () => {
     setConsented(true);
@@ -118,7 +123,7 @@ export function AiAssistantPanel({ treeId, person, draftStory }: AiAssistantPane
                 </button>
               ))}
             </nav>
-            <BudgetMeter status={status} />
+            {!summary?.paid && <BudgetMeter status={status} />}
           </div>
           <p className="mt-3 text-sm text-gray-500 dark:text-gray-400">{MODES.find((m) => m.key === mode)!.help}</p>
 
@@ -185,18 +190,17 @@ export function AiAssistantPanel({ treeId, person, draftStory }: AiAssistantPane
               ) : status.credits ? (
                 <span className="text-xs text-gray-500 dark:text-gray-400">
                   Uses <strong className="text-gray-700 dark:text-gray-200">{status.credits.costs[mode]} credits</strong> · you have{' '}
-                  <Link href="/credits" className="font-medium text-emerald-700 hover:underline dark:text-emerald-400">{status.credits.balance.toLocaleString('en-US')}</Link>
+                  <Link href="/credits" className="font-medium text-emerald-700 hover:underline dark:text-emerald-400">{summary?.balance.toLocaleString('en-US') ?? '…'}</Link>
                 </span>
               ) : null}
             </div>
           </form>
 
-          {error && (
+          {status.credits && <CreditsHint need={status.credits.costs[mode]} onOpen={clearError} className="mt-4" />}
+
+          {error && !(short && ['insufficient_credits', 'budget_exhausted'].includes(error.code)) && (
             <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
               <span>{error.message}</span>
-              {error.code === 'insufficient_credits' && (
-                <Link href="/credits" className="shrink-0 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700">Buy credits</Link>
-              )}
             </div>
           )}
 
@@ -255,9 +259,9 @@ function BudgetMeter({ status }: { status: { budget?: { spentUsd: number; capUsd
   if (!status.budget) return null;
   const pct = Math.min(100, (status.budget.spentUsd / status.budget.capUsd) * 100);
   return (
-    <div className="w-60 text-xs text-gray-500 dark:text-gray-400" title="Site-wide AI spend this month. The assistant stops when the cap is reached.">
+    <div className="w-60 text-xs text-gray-500 dark:text-gray-400" title="Free AI use by everyone on OpenTree this month. Credits you buy work even when it is used up.">
       <div className="flex justify-between gap-2 whitespace-nowrap">
-        <span>AI budget this month{status.testModel ? ' (test model)' : ''}</span>
+        <span>Free AI this month{status.testModel ? ' (test model)' : ''}</span>
         <span className="tabular-nums">${status.budget.spentUsd.toFixed(2)} / ${status.budget.capUsd.toFixed(0)}</span>
       </div>
       <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-700">

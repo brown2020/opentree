@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { authFetch, readApi } from '@/lib/api/authFetch';
 import { MAX_CREDITS } from '@/lib/intake/costs';
 import { useCreditsStore } from '@/lib/stores/creditsStore';
+import { CreditsHint } from '@/components/credits/CreditsHint';
 import { quiet } from './FamilyPage';
 
 const MAX_CHARACTERS = 4000;
@@ -13,6 +14,7 @@ export function NaturalVoice({ treeId, personId, name, text, onPlay }: { treeId:
   const [state, setState] = useState<'idle' | 'asking' | 'working'>('idle');
   const [audio, setAudio] = useState<{ url: string; extension: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const short = useCreditsStore((s) => state === 'asking' && s.summary !== null && s.summary.usable < MAX_CREDITS.narrate);
   useEffect(() => () => { if (audio) URL.revokeObjectURL(audio.url); }, [audio]);
   // Never cut in the middle of a sentence.
   const said = text.length <= MAX_CHARACTERS ? text : text.slice(0, text.lastIndexOf('. ', MAX_CHARACTERS) + 1) || text.slice(0, MAX_CHARACTERS);
@@ -48,11 +50,14 @@ export function NaturalVoice({ treeId, personId, name, text, onPlay }: { treeId:
       ) : state === 'idle' ? (
         <button type="button" onClick={() => setState('asking')} className={quiet}>Make a recording with a natural voice</button>
       ) : (
+        <>
+        {state === 'asking' && <CreditsHint need={MAX_CREDITS.narrate} className="mb-2" />}
         <p>
           This chapter is sent to an AI voice. It takes about {Math.max(1, Math.ceil(said.length * 0.003))} credits, never more than {MAX_CREDITS.narrate}.{' '}
-          <button type="button" disabled={state === 'working'} onClick={() => void make()} className={`${quiet} mr-4`}>{state === 'working' ? 'Recording…' : 'Make it'}</button>
+          {!short && <button type="button" disabled={state === 'working'} onClick={() => void make()} className={`${quiet} mr-4`}>{state === 'working' ? 'Recording…' : 'Make it'}</button>}
           {state === 'asking' && <button type="button" onClick={() => setState('idle')} className="min-h-11 hover:underline">Not now</button>}
         </p>
+        </>
       )}
       {error && <p role="alert" className="text-red-800 dark:text-red-300">{error}</p>}
     </div>

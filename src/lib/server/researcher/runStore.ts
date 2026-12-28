@@ -5,8 +5,8 @@ import { toPerson } from '@/lib/firebase/personRecords';
 import { planFill } from '@/lib/research/fill';
 import { foldJournal, type FilledPerson, type JournalEntry } from '@/lib/research/journal';
 import { createRecords, genealogyValues, journalDocId, profileValues, publicData } from '@/lib/research/treeRecords';
-import type { RunStore, TreeData } from '@/lib/researcher/run';
-import type { AiEntry, RunRecord, RunView } from '@/lib/researcher/types';
+import { usedCredits, type RunStore, type TreeData } from '@/lib/researcher/run';
+import type { AiEntry, RunRecord, RunStatus, RunView } from '@/lib/researcher/types';
 import type { Person, Relationship } from '@/lib/types';
 import { EMPTY_GENEALOGY, type PersonGenealogy } from '@/lib/types/genealogy';
 import { treeRole } from '@/lib/server/aiServerDeps';
@@ -33,16 +33,18 @@ export function runView(run: RunRecord, lanes: RunView['lanes']): RunView {
 }
 const viewDoc = (run: RunRecord, lanes: RunView['lanes']) => ({ ...runView(run, lanes), description: 'AI research', userDisplayName: null, personId: null, timestamp: Timestamp.fromMillis(0) });
 
-/** The run already going on this tree, if there is one. */
+const OPEN: RunStatus[] = ['running', 'pausing', 'paused', 'stopping'];
+
+/** The run already going or paused on this tree, if there is one. */
 export async function activeRun(db: Firestore, treeId: string): Promise<RunRecord | null> {
-  const found = await db.collection(RUNS).where('treeId', '==', treeId).where('status', 'in', ['running', 'stopping']).limit(1).get();
+  const found = await db.collection(RUNS).where('treeId', '==', treeId).where('status', 'in', OPEN).limit(1).get();
   return found.empty ? null : (found.docs[0].data() as RunRecord);
 }
 
 /** Record a new run, unless one is already going. */
 export async function createRun(db: Firestore, run: RunRecord): Promise<boolean> {
   return db.runTransaction(async (tx) => {
-    const found = await tx.get(db.collection(RUNS).where('treeId', '==', run.treeId).where('status', 'in', ['running', 'stopping']).limit(1));
+    const found = await tx.get(db.collection(RUNS).where('treeId', '==', run.treeId).where('status', 'in', OPEN).limit(1));
     if (!found.empty) return false;
     const start: JournalEntry = { k: 'start', runId: run.runId, seq: run.startedAt, startPersonId: run.startPersonId, state: 'running' };
     tx.set(runRef(db, run.runId), stripUndefined(run));
@@ -52,14 +54,48 @@ export async function createRun(db: Firestore, run: RunRecord): Promise<boolean>
   });
 }
 
-/** Ask a run to stop. The worker notices within seconds. */
-export async function requestStop(db: Firestore, runId: string): Promise<void> {
+/**
+ * Ask a run to stop, or to pause. The worker notices within seconds. A paused
+ * run has no worker and no credits held, so stopping it just closes it.
+ */
+export async function requestStop(db: Firestore, runId: string, how: 'stop' | 'pause' = 'stop'): Promise<void> {
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(runRef(db, runId));
-    if (snap.get('status') !== 'running') return;
-    tx.update(snap.ref, { status: 'stopping' });
-    tx.update(viewRef(db, snap.data() as RunRecord), { status: 'stopping' });
+    const run = snap.data() as RunRecord | undefined;
+    let change: Partial<RunRecord> | null = null;
+    if (how === 'pause') change = run?.status === 'running' ? { status: 'pausing' } : null;
+    else if (run?.status === 'running' || run?.status === 'pausing') change = { status: 'stopping' };
+    else if (run?.status === 'paused') change = STOPPED;
+    if (!run || !change) return;
+    tx.update(snap.ref, change);
+    tx.update(viewRef(db, run), change);
   });
+}
+const STOPPED = { status: 'finished', reason: 'stopped', message: 'Stopped. Everything found so far is saved.' } as const;
+
+/** Stop everything this person is having researched, when the payment for it is taken back. */
+export async function stopRunsOf(db: Firestore, uid: string): Promise<void> {
+  const runs = await db.collection(RUNS).where('userId', '==', uid).where('status', 'in', ['running', 'pausing']).get();
+  await Promise.all(runs.docs.map((d) => requestStop(db, d.id)));
+}
+
+/** Go on with a paused run on newly held credits. False when it is no longer paused. */
+export async function resumeRun(db: Firestore, runId: string, stretch: Pick<RunRecord, 'budgetUsd' | 'paid' | 'creditsLimit' | 'usedBefore' | 'holdKey' | 'creditsPerUsd'>, now: number): Promise<boolean> {
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(runRef(db, runId));
+    const run = snap.data() as RunRecord | undefined;
+    if (run?.status !== 'paused') return false;
+    const next: RunRecord = { ...run, paid: undefined, ...stretch, status: 'running', reason: undefined, message: undefined, spentUsd: 0, beatAt: now, leaseId: null, leaseUntil: 0 };
+    tx.set(snap.ref, stripUndefined(next));
+    tx.set(viewRef(db, run), viewDoc(next, []));
+    return true;
+  });
+}
+
+/** Give back what the current stretch of a run did not use. Works once, so it is safe to repeat. */
+export async function settleRun(credits: CreditStore, run: RunRecord): Promise<void> {
+  const { credits: used, paid } = usedCredits(run);
+  await credits.settleDebit(run.userId, run.holdKey ?? `research-${run.runId}`, used, { paid });
 }
 
 /** When a tree is deleted: end its runs, give back what was not used, and forget them. */
@@ -67,7 +103,7 @@ export async function forgetRuns(db: Firestore, credits: CreditStore, treeId: st
   const runs = await db.collection(RUNS).where('treeId', '==', treeId).get();
   for (const doc of runs.docs) {
     const run = doc.data() as RunRecord;
-    if (run.status !== 'finished') await credits.settleDebit(run.userId, `research-${run.runId}`, run.creditsUsed);
+    await settleRun(credits, run);
     await doc.ref.delete();
   }
 }
@@ -108,25 +144,34 @@ export function firestoreRunStore(db: Firestore, credits: CreditStore, runId: st
   };
 
   return {
-    claim: (leaseId, leaseMs) => db.runTransaction(async (tx) => {
-      const snap = await tx.get(runRef(db, runId));
-      const run = snap.data() as RunRecord | undefined;
-      if (!run || run.status === 'finished') return null;
-      if (run.leaseId && run.leaseId !== leaseId && run.leaseUntil > Date.now()) return 'busy' as const;
-      lease = leaseId;
-      current = { ...run, leaseId, leaseUntil: Date.now() + leaseMs };
-      tx.update(snap.ref, { leaseId, leaseUntil: current.leaseUntil });
-      return current;
-    }),
+    async claim(leaseId, leaseMs) {
+      const claimed = await db.runTransaction(async (tx) => {
+        const snap = await tx.get(runRef(db, runId));
+        const run = snap.data() as RunRecord | undefined;
+        if (!run) return null;
+        if (run.status === 'finished' || run.status === 'paused') return { closed: run };
+        if (run.leaseId && run.leaseId !== leaseId && run.leaseUntil > Date.now()) return 'busy' as const;
+        lease = leaseId;
+        current = { ...run, leaseId, leaseUntil: Date.now() + leaseMs };
+        tx.update(snap.ref, { leaseId, leaseUntil: current.leaseUntil });
+        return current;
+      });
+      if (claimed === null || claimed === 'busy' || !('closed' in claimed)) return claimed;
+      // The worker that closed it may have died before giving back the credits.
+      await settleRun(credits, claimed.closed);
+      return null;
+    },
 
     save: (run, lanes) => db.runTransaction(async (tx) => {
       const snap = await tx.get(runRef(db, runId));
       if (!snap.exists || snap.get('leaseId') !== lease) return { held: false, stop: false };
-      const stop = snap.get('status') === 'stopping';
-      const next = { ...run, status: stop ? 'stopping' as const : run.status };
+      const asked = snap.get('status') as RunStatus;
+      const stop = asked === 'stopping';
+      const pause = asked === 'pausing';
+      const next = { ...run, status: stop || pause ? asked : run.status };
       tx.set(snap.ref, stripUndefined(next));
       tx.set(viewRef(db, run), viewDoc(next, lanes));
-      return { held: true, stop };
+      return { held: true, stop, pause };
     }),
 
     loadTree: () => loadTreeData(db, current!.treeId),
@@ -207,19 +252,25 @@ export function firestoreRunStore(db: Firestore, credits: CreditStore, runId: st
     },
 
     async finish(run) {
-      const done = { ...run, leaseId: null, leaseUntil: 0 };
       const treeExists = (await tree().get()).exists;
-      await runRef(db, runId).set(stripUndefined(done));
+      const done = await db.runTransaction(async (tx) => {
+        const snap = await tx.get(runRef(db, runId));
+        // Stop pressed in the moment a pause was being saved.
+        const stopped = run.status === 'paused' && snap.get('status') === 'stopping';
+        const next: RunRecord = { ...run, ...(stopped ? STOPPED : {}), leaseId: null, leaseUntil: 0 };
+        tx.set(snap.ref, stripUndefined(next));
+        return next;
+      });
       if (treeExists) {
         await viewRef(db, run).set(viewDoc(done, []));
-        if (run.peopleAdded > 0) {
+        if (run.peopleAdded > 0 && done.status === 'finished') {
           await tree().collection('activity').add({
             type: 'research_finished', description: `The AI researcher added ${run.peopleAdded} ${run.peopleAdded === 1 ? 'person' : 'people'} to the tree`,
             userId: run.userId, userDisplayName: null, personId: null, timestamp: Timestamp.now(),
           });
         }
       }
-      await credits.settleDebit(run.userId, `research-${runId}`, run.creditsUsed);
+      await settleRun(credits, run);
     },
   };
 }

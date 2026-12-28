@@ -67,18 +67,18 @@ export function runRecord(tasks: ResearchTask[], more: Partial<RunRecord> = {}):
   };
 }
 
-export interface MemoryRun { store: RunStore; tree: FakeStore; run: RunRecord; entries: AiEntry[]; finished: RunRecord[]; stop: boolean; held: boolean; canEdit: boolean }
+export interface MemoryRun { store: RunStore; tree: FakeStore; run: RunRecord; entries: AiEntry[]; finished: RunRecord[]; stop: boolean; pause: boolean; held: boolean; canEdit: boolean }
 
 export function memoryRun(run: RunRecord, persons: Person[], relationships: Relationship[] = [], history: Partial<Awaited<ReturnType<RunStore['loadHistory']>>> = {}): MemoryRun {
   const tree = fakeStore(persons, relationships);
   const io = fakeIO(tree, {});
-  const memory: MemoryRun = { tree, run, entries: [], finished: [], stop: false, held: true, canEdit: true, store: undefined as unknown as RunStore };
+  const memory: MemoryRun = { tree, run, entries: [], finished: [], stop: false, pause: false, held: true, canEdit: true, store: undefined as unknown as RunStore };
   memory.store = {
     async claim(leaseId) {
-      if (memory.run.status === 'finished') return null;
+      if (memory.run.status === 'finished' || memory.run.status === 'paused') return null;
       return Object.assign(memory.run, { leaseId });
     },
-    async save() { return { held: memory.held, stop: memory.stop }; },
+    async save() { return { held: memory.held, stop: memory.stop, pause: memory.pause }; },
     async loadTree() { return { persons: [...tree.persons], relationships: [...tree.relationships] }; },
     async loadHistory() { return { added: new Set(), dismissed: new Set(), leads: new Set(), ...history }; },
     async genealogy(ids) { return new Map(ids.map((id) => [id, tree.genealogy.get(id) ?? EMPTY_GENEALOGY])); },
@@ -100,18 +100,19 @@ export function memoryRun(run: RunRecord, persons: Person[], relationships: Rela
 export function memoryUsage(limitUsd = 20) {
   let spent = 0;
   const open = new Map<string, number>();
-  const settled: { id: string; usd: number }[] = [];
+  const settled: { id: string; usd: number; paidUsd?: number }[] = [];
   const usageStore: SliceDeps['usage'] = {
-    async reserve({ requestId, maxCostUsd }) {
+    async reserve({ requestId, maxCostUsd, paid }) {
+      if (paid) return { ok: true } as never;
       const held = [...open.values()].reduce((a, b) => a + b, 0);
-      if (spent + held + maxCostUsd > limitUsd) return { ok: false, reason: 'budget' } as never;
+      if (spent + held + maxCostUsd > limitUsd) return { ok: false, code: 'budget_exhausted', message: 'Used up' };
       open.set(requestId, maxCostUsd);
       return { ok: true } as never;
     },
-    async settle({ requestId, costUsd }) {
+    async settle({ requestId, costUsd, paidUsd }) {
       open.delete(requestId);
       spent += costUsd;
-      settled.push({ id: requestId, usd: costUsd });
+      settled.push({ id: requestId, usd: costUsd, ...(paidUsd ? { paidUsd } : {}) });
       return { monthSpentUsd: spent };
     },
     async monthSpent() { return spent; },

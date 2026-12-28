@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
+import { CreditsHint } from '@/components/credits/CreditsHint';
 import { Button } from '@/components/ui/Button';
 import { MAX_CREDITS } from '@/lib/intake/costs';
 import { addMaterial, clearDone, keepUnread, loadAdditions, readAgain, saveItem, undoItem, updateItem, useIntakeStore, type IntakeItem, type SaveChoices } from '@/lib/intake/session';
@@ -132,6 +133,7 @@ export function IntakeView({ ctx, tree, index, persons, getLifespanLabel }: Inta
       <h1 className="mt-1 font-serif text-4xl leading-tight tracking-tight text-gray-900 sm:text-5xl dark:text-gray-100">Add what you have</h1>
       <p className="mt-3 max-w-xl text-lg leading-relaxed text-gray-700 dark:text-gray-200">Tell what you remember, or add photos, letters, and papers. You see what was read in each before anything goes into the tree.</p>
 
+      {!off && <CreditsHint need={MAX_CREDITS.read} className="mt-6" />}
       {composing ? composer : (
         <button type="button" onClick={() => setAddingMore(true)} className="mt-5 min-h-12 rounded-full bg-gray-100 px-5 text-[15px] font-semibold text-gray-900 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-100 dark:hover:bg-gray-600">Add something else</button>
       )}

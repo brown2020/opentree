@@ -29,6 +29,8 @@ export interface MonthUsage {
   inputTokens: number;
   outputTokens: number;
   reservations: Record<string, { usd: number; at: number }>;
+  /** AI use that people paid for themselves. For information: it does not count against the monthly budget. */
+  paidUsd?: number;
 }
 
 export interface UserUsage {
@@ -70,19 +72,21 @@ export function reserve(input: {
   now: number;
   /** Work the server does for a run the user already paid for: held against the month, not counted as a request. */
   background?: boolean;
+  /** Paid for with bought credits: outside the monthly budget and the daily limit, which exist to share free use fairly. */
+  paid?: boolean;
 }): ReserveResult {
-  const { month, user, requestId, maxCostUsd, capUsd, now, background } = input;
+  const { month, user, requestId, maxCostUsd, capUsd, now, background, paid } = input;
   const reservations = liveReservations(month, now);
   const committed = month.costUsd + Object.values(reservations).reduce((s, r) => s + r.usd, 0);
-  if (committed + maxCostUsd > capUsd) {
+  if (!paid && committed + maxCostUsd > capUsd) {
     return {
       ok: false,
       code: 'budget_exhausted',
-      message: `This month's AI budget of $${capUsd.toFixed(2)} has been reached. The assistant will be available again next month.`,
+      message: `This month's free AI use for everyone on OpenTree is used up. It starts again next month. Credits you buy work right away.`,
     };
   }
 
-  const held = { ...month, reservations: { ...reservations, [requestId]: { usd: maxCostUsd, at: now } } };
+  const held = { ...month, reservations: paid ? reservations : { ...reservations, [requestId]: { usd: maxCostUsd, at: now } } };
   if (background) return { ok: true, month: held, user };
 
   const today = new Date(now).toISOString().slice(0, 10);
@@ -97,7 +101,7 @@ export function reserve(input: {
       retryAfterSeconds: Math.max(1, Math.ceil((user.minuteStart + 60_000 - now) / 1000)),
     };
   }
-  if (dayCount >= RATE_LIMITS.perDay) {
+  if (!paid && dayCount >= RATE_LIMITS.perDay) {
     return { ok: false, code: 'rate_limited', message: `You have reached today's limit of ${RATE_LIMITS.perDay} AI requests. Try again tomorrow.`, retryAfterSeconds: 3600 };
   }
 
@@ -120,13 +124,14 @@ export function settle(input: {
   user: UserUsage;
   requestId: string;
   costUsd: number;
+  paidUsd?: number;
   inputTokens: number;
   outputTokens: number;
 }): { month: MonthUsage; user: UserUsage } {
-  const { month, user, requestId, costUsd, inputTokens, outputTokens } = input;
+  const { month, user, requestId, costUsd, paidUsd = 0, inputTokens, outputTokens } = input;
   const reservations = { ...(month.reservations ?? {}) };
   delete reservations[requestId];
-  const spent = costUsd > 0;
+  const spent = costUsd + paidUsd > 0;
   return {
     month: {
       costUsd: month.costUsd + costUsd,
@@ -134,7 +139,8 @@ export function settle(input: {
       inputTokens: month.inputTokens + inputTokens,
       outputTokens: month.outputTokens + outputTokens,
       reservations,
+      ...(month.paidUsd || paidUsd ? { paidUsd: (month.paidUsd ?? 0) + paidUsd } : {}),
     },
-    user: { ...user, costUsd: user.costUsd + costUsd, requests: user.requests + (spent ? 1 : 0) },
+    user: { ...user, costUsd: user.costUsd + costUsd + paidUsd, requests: user.requests + (spent ? 1 : 0) },
   };
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { childOf, person } from '@/lib/research/testkit';
-import { runSlice, type SliceDeps } from './run';
+import { runSlice, type SliceDeps, usedCredits } from './run';
 import { rankOf } from './tasks';
 import { foldResearcher } from './journal';
 import { finish, library, memoryRun, memoryUsage, reviewer, runRecord, scripted, task, type MemoryRun } from './testkit';
@@ -169,6 +169,57 @@ describe('AI research run', () => {
     expect(d.usage.settled[0].usd).toBe(0.39);
     expect(memory.finished[0].spentUsd).toBeGreaterThan(0.39);
     expect(names(memory)).toContain('Joel Fennimore');
+  });
+
+  it('goes on with bought credits when the free allowance is used up, and does not charge the allowance for them', async () => {
+    const memory = memoryRun(runRecord([task('asa', 'Asa Fennimore')], { budgetUsd: 5, paid: { credits: 800, usd: 4, spentUsd: 0 } }), [asa()]);
+    const usage = memoryUsage(0.1);
+    expect(await runSlice('w1', deps(memory, { usage }))).toBe('finished');
+    expect(memory.finished[0]).toMatchObject({ reason: 'done' });
+    expect(names(memory)).toContain('Joel Fennimore');
+    expect(await usage.monthSpent(0)).toBe(0);
+    const { spentUsd, paid } = memory.finished[0];
+    expect(spentUsd).toBeGreaterThan(0);
+    expect(paid!.spentUsd).toBeCloseTo(spentUsd);
+    expect(usage.settled.reduce((sum, u) => sum + (u.paidUsd ?? 0), 0)).toBeCloseTo(spentUsd);
+  });
+
+  it('uses the free part first and never more bought credits than were held', async () => {
+    const people = ['asa', 'ida', 'eli'].map((id) => person(id, id, 'Fennimore', { deathDateText: '1901' }));
+    const memory = memoryRun(runRecord(people.map((p) => task(p.id, p.firstName)), { budgetUsd: 0.2, creditsLimit: 40, paid: { credits: 20, usd: 0.1, spentUsd: 0 } }), people);
+    const d = deps(memory, { lanes: 1, researcher: { id: 'r', model: scripted(() => [finish()]) } });
+    await runSlice('w1', d);
+    expect(d.usage.settled[0]).not.toHaveProperty('paidUsd');
+    expect(usedCredits(memory.finished[0]).paid.credits).toBeLessThanOrEqual(20);
+    expect(memory.finished[0].creditsUsed).toBeLessThanOrEqual(40);
+  });
+
+  it('pauses after the people in progress, and goes on from there', async () => {
+    const people = [asa(), person('ida', 'Ida', 'Fennimore', { deathDateText: '1901' })];
+    const memory = memoryRun(runRecord([task('asa', 'Asa Fennimore'), task('ida', 'Ida Fennimore')]), people);
+    const save = memory.store.save.bind(memory.store);
+    memory.store.save = async (run, lanes) => { if (memory.entries.length > 0) memory.pause = true; return save(run, lanes); };
+    expect(await runSlice('w1', deps(memory, { lanes: 1 }))).toBe('paused');
+    expect(memory.finished[0]).toMatchObject({ status: 'paused', reason: 'paused' });
+    expect(names(memory)).toContain('Joel Fennimore');
+    expect(memory.run.tasks.find((t) => t.id === 'ida')!.state).toBe('todo');
+    expect(await runSlice('w2', deps(memory))).toBe('none');
+    const used = memory.finished[0].creditsUsed;
+    expect(used).toBeGreaterThan(0);
+
+    memory.pause = false;
+    memory.store.save = save;
+    Object.assign(memory.run, { status: 'running', usedBefore: used, spentUsd: 0, creditsLimit: used + 500, budgetUsd: 2.5 });
+    expect(await runSlice('w3', deps(memory))).toBe('finished');
+    expect(memory.finished[1].creditsUsed).toBeGreaterThan(used);
+    expect(memory.run.tasks.every((t) => t.state !== 'todo')).toBe(true);
+  });
+
+  it('stops at once when asked to while pausing', async () => {
+    const memory = memoryRun(runRecord([task('asa', 'Asa Fennimore')], { status: 'pausing' }), [asa()]);
+    memory.stop = true;
+    await runSlice('w1', deps(memory));
+    expect(memory.finished[0]).toMatchObject({ status: 'finished', reason: 'stopped' });
   });
 
   it('writes nothing more once another worker has taken over', async () => {

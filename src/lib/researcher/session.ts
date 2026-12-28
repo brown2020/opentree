@@ -7,6 +7,7 @@ import { db } from '@/lib/firebase/config';
 import { toPerson } from '@/lib/firebase/personRecords';
 import { createFirestoreIO, createTreeCopy, undoRun, type ResearchContext, type TreeCopyHandle, type UndoResult } from '@/lib/research/firestoreIO';
 import { createRecords, journalDocId } from '@/lib/research/treeRecords';
+import { useCreditsStore } from '@/lib/stores/creditsStore';
 import { useTreeStore } from '@/lib/stores/treeStore';
 import type { Person, Relationship } from '@/lib/types';
 import type { ResearchDepth } from './config';
@@ -25,13 +26,11 @@ export interface ResearcherSettings {
   reason: string | null;
   testModel: boolean;
   depths: ResearchDepth[];
-  balance?: number;
-  monthLeftUsd?: number;
 }
 
 export interface ResearcherView {
   data: ResearcherState | null;
-  busy: 'starting' | 'stopping' | 'undoing' | null;
+  busy: 'starting' | 'pausing' | 'resuming' | 'stopping' | 'undoing' | null;
   error: string | null;
   undo: { done: number; total: number } | null;
   undone: UndoResult | null;
@@ -53,6 +52,8 @@ const { journalData } = createRecords(Timestamp);
 const update = (treeId: string, change: Partial<ResearcherView>) =>
   useResearcherStore.setState((s) => ({ views: { ...s.views, [treeId]: { ...(s.views[treeId] ?? EMPTY), ...change } } }));
 
+const refreshCredits = () => useCreditsStore.getState().refresh();
+
 const messageOf = (error: unknown) => (error instanceof Error && !('code' in error) ? error.message : 'That could not be saved. Check your connection and try again.');
 
 export async function loadResearcherSettings(): Promise<void> {
@@ -60,10 +61,9 @@ export async function loadResearcherSettings(): Promise<void> {
   useResearcherStore.setState({ settings: result.ok ? result.data : { enabled: false, reason: result.message, testModel: false, depths: [] } });
 }
 
-async function request(body: Record<string, unknown>): Promise<{ balance?: number }> {
-  const result = await readApi<{ balance?: number }>(await authFetch('/api/ai/researcher', { method: 'POST', body: JSON.stringify(body) }));
+async function request(body: Record<string, unknown>): Promise<void> {
+  const result = await readApi<object>(await authFetch('/api/ai/researcher', { method: 'POST', body: JSON.stringify(body) }));
   if (!result.ok) throw new Error(result.message);
-  return result.data;
 }
 
 /** A worker that has not been heard from for this long may have been lost. */
@@ -83,8 +83,8 @@ export function openResearcher(ctx: ResearchContext): void {
     const data = foldResearcher(entries, docs.filter((d) => d.type === 'ai-research-run') as unknown as RunView[]);
     const before = useResearcherStore.getState().views[treeId]?.data?.view;
     update(treeId, { data });
-    // Unused credits come back when a run ends.
-    if (isActive(before) && !isActive(data.view)) void loadResearcherSettings();
+    // Unused credits come back when a run ends or is paused.
+    if (isActive(before) && !isActive(data.view)) void refreshCredits();
     const changes = snapshot.docChanges().filter((c) => c.type === 'added' && !c.doc.metadata.hasPendingWrites).map((c) => c.doc.data() as unknown as AiEntry).filter((e) => e.k === 'step');
     // The tree was loaded a moment ago; only people added in between can be missing from it.
     const have = first ? new Set(tree.get().persons.map((p) => p.id)) : null;
@@ -146,11 +146,17 @@ async function act(treeId: string, busy: ResearcherView['busy'], work: (session:
 export interface StartOptions { personId: string; depth: ResearchDepth['id']; question?: string; continueFrom?: string }
 
 export const startResearcher = (treeId: string, options: StartOptions) => act(treeId, 'starting', async () => {
-  const { balance } = await request({ action: 'start', treeId, ...options });
-  useResearcherStore.setState((s) => (s.settings ? { settings: { ...s.settings, balance: balance ?? s.settings.balance } } : {}));
+  try { await request({ action: 'start', treeId, ...options }); } finally { void refreshCredits(); }
 });
 
-export const stopResearcher = (treeId: string) => act(treeId, 'stopping', async () => { await request({ action: 'stop', treeId }); });
+/** Let the people being looked into be finished, then rest until someone goes on with it. */
+export const pauseResearcher = (treeId: string) => act(treeId, 'pausing', () => request({ action: 'pause', treeId }));
+
+export const resumeResearcher = (treeId: string) => act(treeId, 'resuming', async () => {
+  try { await request({ action: 'resume', treeId }); } finally { void refreshCredits(); }
+});
+
+export const stopResearcher = (treeId: string) => act(treeId, 'stopping', () => request({ action: 'stop', treeId }));
 
 /** The family's decision on a lead: put it in the tree, or never offer it again. */
 export const resolveLead = (treeId: string, lead: Lead, accepted: boolean) => act(treeId, null, async ({ ctx, tree }) => {
@@ -171,8 +177,10 @@ export const resolveLead = (treeId: string, lead: Lead, accepted: boolean) => ac
 });
 
 export const undoResearcher = (treeId: string) => act(treeId, 'undoing', async ({ ctx, tree }) => {
-  const run = useResearcherStore.getState().views[treeId]?.data?.run;
+  const { run, view } = useResearcherStore.getState().views[treeId]?.data ?? {};
   if (!run) return;
+  // A paused run could be gone on with later, adding to what was just taken out.
+  if (view?.status === 'paused') await request({ action: 'stop', treeId });
   const undone = await undoRun(ctx, run, tree, (done, total) => update(treeId, { undo: { done, total } }), 'ai-research');
   update(treeId, { undone });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { CreditStore } from '@/lib/credits/payments';
+import { memoryCreditStore } from '@/lib/credits/memoryStore';
 import { memoryUsage } from '@/lib/researcher/testkit';
 import type { ResearcherConfig } from '@/lib/researcher/config';
 import { childOf, person } from '@/lib/research/testkit';
@@ -7,22 +7,8 @@ import { paidCall, type PaidDeps } from './paid';
 import { familyRequestSchema, handleFamilyRequest, type FamilyDeps } from './service';
 
 function credits(start: number) {
-  let balance = start;
-  const held = new Map<string, number>();
-  const giveBack = (key: string, amount: number) => { held.delete(key); balance += amount; return amount; };
-  return {
-    left: () => balance,
-    store: {
-      balance: async () => balance,
-      debit: async (_uid: string, amount: number, key: string) => {
-        if (amount > balance) return { ok: false, balance };
-        balance -= amount; held.set(key, amount);
-        return { ok: true, balance };
-      },
-      refund: async (_uid: string, key: string) => held.has(key) && (giveBack(key, held.get(key)!), true),
-      settleDebit: async (_uid: string, key: string, used: number) => (held.has(key) ? giveBack(key, held.get(key)! - used) : 0),
-    } as unknown as CreditStore,
-  };
+  const store = memoryCreditStore(start);
+  return { store, left: (uid = 'u') => store.wallet(uid).credits };
 }
 const config = { fakeModel: true, creditsPerUsd: 200, monthlyBudgetUsd: 20 } as ResearcherConfig;
 const setup = (balance = 100, limit = 20) => { const c = credits(balance); return { c, deps: { credits: c.store, usage: memoryUsage(limit), config } as PaidDeps }; };
@@ -55,7 +41,7 @@ describe('paid work', () => {
 describe('family material requests', () => {
   /** A tree owned by `owner`, with one editor and one viewer. */
   const db = { collection: () => ({ doc: () => ({ get: async () => ({ exists: true, get: () => 'owner', ref: { collection: () => ({ doc: (uid: string) => ({ get: async () => ({ exists: uid === 'editor' || uid === 'viewer', get: () => uid }) }) }) } }) }) }) } as unknown as FamilyDeps['db'];
-  const send = (uid: string, body: unknown, bytes: Uint8Array | null = null) => { const { c, deps } = setup(); return handleFamilyRequest(uid, familyRequestSchema.parse(body), bytes, { ...deps, db }).then((result) => ({ result, left: c.left() })); };
+  const send = (uid: string, body: unknown, bytes: Uint8Array | null = null) => { const { c, deps } = setup(); return handleFamilyRequest(uid, familyRequestSchema.parse(body), bytes, { ...deps, db }).then((result) => ({ result, left: c.left(uid) })); };
   const read = { action: 'read', treeId: 't', text: 'My father Silas Harrow was born in 1861 in Dunmore.' };
 
   it('serves the owner and editors only', async () => {
@@ -78,7 +64,7 @@ describe('things made from the tree', () => {
   const ann = person('ann', 'Ann', 'Harrow', { isLiving: true });
   const matched = person('r-fs-1', 'Amos', 'Harrow', { deathDateText: '1890' });
   const load = async (_tree: string, focusId: string) => (focusId === 'gone' ? null : { focusId, persons: [silas, ann, matched], genealogy: new Map(), relationships: [childOf('silas', 'ann')], sources: [] });
-  const send = async (uid: string, body: object) => { const { c, deps } = setup(); return { result: await handleFamilyRequest(uid, familyRequestSchema.parse({ treeId: 't', ...body }), null, { ...deps, db, load }), left: c.left() }; };
+  const send = async (uid: string, body: object) => { const { c, deps } = setup(); return { result: await handleFamilyRequest(uid, familyRequestSchema.parse({ treeId: 't', ...body }), null, { ...deps, db, load }), left: c.left(uid) }; };
   const each = [{ action: 'story' }, { action: 'picture', scene: 'A mill', look: 'Soft' }, { action: 'narrate', text: 'Silas kept bees.' }];
 
   it('are made for editors, about people who have died', async () => {

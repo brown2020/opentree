@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { RecordButton, RecorderStatus } from '@/components/intake/RecordButton';
+import { CreditsHint } from '@/components/credits/CreditsHint';
 import { Button } from '@/components/ui/Button';
+import { MAX_CREDITS } from '@/lib/intake/costs';
 import { interviewText, questionsAsText, questionsFor, type AskQuestion } from '@/lib/book/questions';
 import { addMaterial } from '@/lib/intake/session';
 import { useRecorder } from '@/lib/intake/useRecorder';
@@ -114,6 +116,7 @@ function Interview({ treeId, index, relative, onBack }: FamilyWorkspace & { rela
       <p className="text-[15px] text-gray-600 dark:text-gray-400" aria-live="polite">{step === 'end' ? `Interview with ${name}` : `Question ${step + 1} of ${questions.length}`}</p>
       {/* Every question stays on the page, so its recording is still being written down when the next one is asked. */}
       {questions.map((q, i) => <Answer key={q.id} treeId={treeId} question={q} value={answers[q.id] ?? ''} view={step === 'end' ? 'review' : step === i ? 'ask' : 'hidden'} onChange={change} onAudio={heard} />)}
+      <CreditsHint need={step === 'end' ? MAX_CREDITS.read : MAX_CREDITS.transcribe} className="mt-6" />
       {step === 'end' ? (
         <div className="mt-8 border-t border-gray-200 pt-6 dark:border-gray-700">
           {answered === 0 && <p className="text-lg text-gray-700 dark:text-gray-300">No answers yet.</p>}

@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAiConfig } from '@/lib/ai/config';
 import { RATE_LIMITS } from '@/lib/ai/budget';
 import { firestoreUsageStore, verifyIdToken } from '@/lib/server/aiServerDeps';
-import { firestoreCreditStore } from '@/lib/server/creditStore';
 import { getCreditSettings } from '@/lib/credits/config';
 
 export const runtime = 'nodejs';
@@ -21,14 +20,10 @@ export async function GET(request: NextRequest) {
   const token = request.headers.get('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1];
   if (!config.enabled || !token) return NextResponse.json(base, { headers: { 'Cache-Control': 'no-store' } });
   try {
-    const { uid } = await verifyIdToken(token);
-    const settings = getCreditSettings();
-    const [spentUsd, balance] = await Promise.all([
-      firestoreUsageStore().monthSpent(Date.now()),
-      firestoreCreditStore(settings.freeCredits).balance(uid),
-    ]);
+    await verifyIdToken(token);
+    const spentUsd = await firestoreUsageStore().monthSpent(Date.now());
     return NextResponse.json(
-      { ...base, budget: { spentUsd, capUsd: config.monthlyBudgetUsd }, credits: { balance, costs: settings.costs } },
+      { ...base, budget: { spentUsd, capUsd: config.monthlyBudgetUsd }, credits: { costs: getCreditSettings().costs } },
       { headers: { 'Cache-Control': 'no-store' } }
     );
   } catch {

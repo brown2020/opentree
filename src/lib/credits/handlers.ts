@@ -8,7 +8,9 @@ import {
   type CreditStore,
   type PaymentIntentLike,
   type PaymentRecord,
+  type PaymentState,
 } from './payments';
+import { usableCredits } from './hold';
 
 /** The parts of the Stripe SDK the handlers use, so tests can pass a fake. */
 export interface StripeLike {
@@ -17,8 +19,9 @@ export interface StripeLike {
       params: { amount: number; currency: string; metadata: Record<string, string>; description: string; automatic_payment_methods: { enabled: boolean } },
       options?: { idempotencyKey?: string }
     ): Promise<{ id: string; client_secret: string | null }>;
-    retrieve(id: string): Promise<PaymentIntentLike>;
+    retrieve(id: string, params?: { expand?: string[] }): Promise<PaymentIntentLike>;
   };
+  disputes?: { list(params: { payment_intent: string; limit?: number }): Promise<{ data: { status: string }[] }> };
   webhooks: {
     constructEvent(payload: string, header: string, secret: string): { id: string; type: string; data: { object: unknown } };
   };
@@ -33,6 +36,12 @@ export interface CreditsDeps {
   webhookSecret: string | null;
   productName: string;
   costs: Record<CreditedMode, number>;
+  /** Stripe test payments count here. Never true in production. */
+  testMode?: boolean;
+  /** What is left of the site's monthly allowance for free use, in dollars, and what a dollar takes in credits. */
+  allowance?: { leftUsd(): Promise<number>; creditsPerUsd: number };
+  /** A payment was refunded or contested: work it was paying for should stop. */
+  onReversed?(uid: string): Promise<void>;
 }
 
 type Result<T> = { status: 200; body: T } | { status: number; body: { code: string; message: string } };
@@ -60,17 +69,77 @@ export interface CreditsSummary {
   paymentsEnabled: boolean;
   publishableKey: string | null;
   payments: PaymentRecord[];
+  /** Bought credits. They work even when the free monthly allowance is used up. */
+  paid: number;
+  /** What can be used right now. Less than the balance when the allowance is running out. */
+  usable: number;
+  testMode: boolean;
+}
+
+/** How a payment stands with Stripe now. Always asked for with the secret key, never taken from the browser. */
+export async function fetchPayment(stripe: StripeLike, id: string, expectedUserId?: string, asOf = Date.now()): Promise<PaymentState> {
+  return paymentState(stripe, await stripe.paymentIntents.retrieve(id, { expand: ['latest_charge'] }), expectedUserId, asOf);
+}
+
+async function paymentState(stripe: StripeLike, intent: PaymentIntentLike, expectedUserId?: string, asOf = Date.now()): Promise<PaymentState> {
+  const payment = verifyPaymentIntent(intent, expectedUserId);
+  const charge = typeof intent.latest_charge === 'object' ? intent.latest_charge : null;
+  // The charge stays marked as disputed after the site wins, so the disputes themselves decide.
+  const disputes = charge?.disputed && stripe.disputes ? (await stripe.disputes.list({ payment_intent: intent.id, limit: 10 })).data : [];
+  return { ...payment, live: intent.livemode === true, refundedCents: charge?.amount_refunded ?? 0, disputed: disputes.some((d) => ['needs_response', 'under_review', 'lost'].includes(d.status)), asOf };
+}
+
+const isMissing = (error: unknown) => (error as { code?: string })?.code === 'resource_missing';
+
+const RECHECK_MS = 10 * 60 * 1000;
+const checked = new Map<string, number>();
+
+/**
+ * Ask Stripe about payments recorded before their mode was, and with `all`
+ * also whether any other was refunded or contested. Stripe being down changes
+ * nothing: unsorted credits stay usable within the free allowance.
+ */
+export async function refreshPayments(uid: string, deps: Pick<CreditsDeps, 'store' | 'stripe' | 'onReversed'>, { all = false, now = Date.now() } = {}): Promise<void> {
+  const { store, stripe } = deps;
+  const key = `${uid}:${all}`;
+  if (!stripe || now - (checked.get(key) ?? -Infinity) < RECHECK_MS) return;
+  const { unverified } = await store.funds(uid);
+  if (!all && unverified === 0) return;
+  if (checked.size > 5000) checked.clear();
+  checked.set(key, now);
+  const states = await Promise.all((await store.recentPayments(uid, 50)).filter((p) => !p.mode || (all && p.mode === 'live')).map(async (p): Promise<PaymentState | null> => {
+    try {
+      return await fetchPayment(stripe, p.paymentIntentId, uid, now);
+    } catch (error) {
+      // Stripe says so when a live key asks for a test payment. Anything else proves nothing.
+      if (!p.mode && isMissing(error) && /exists in test mode/i.test(String((error as Error).message))) {
+        return { paymentIntentId: p.paymentIntentId, userId: uid, amountCents: p.amountCents, currency: 'usd', credits: p.credits, live: false, refundedCents: 0, disputed: false, asOf: now };
+      }
+      return null;
+    }
+  }));
+  // Real money first: what is left of an older balance belongs to it before any test payment.
+  for (const state of states.filter((s) => s !== null).sort((a, b) => Number(b.live) - Number(a.live))) {
+    const result = await store.syncPayment(state, 'confirm');
+    if (result.status !== 'other_user' && result.reversed) await deps.onReversed?.(uid);
+  }
 }
 
 /** GET /api/credits: balance, costs, packs, whether purchases work, and recent purchases. */
 export async function getCreditsSummary(authorization: string | null, deps: CreditsDeps): Promise<Result<CreditsSummary>> {
   const auth = await authenticate(authorization, deps);
   if ('error' in auth) return auth.error;
-  const [balance, payments] = await Promise.all([deps.store.balance(auth.uid), deps.store.recentPayments(auth.uid, 20)]);
+  await refreshPayments(auth.uid, deps).catch((e) => console.error('Checking earlier payments failed', e instanceof Error ? e.message : e));
+  const [funds, payments, leftUsd] = await Promise.all([deps.store.funds(auth.uid), deps.store.recentPayments(auth.uid, 20), deps.allowance?.leftUsd()]);
   const paymentsEnabled = !!(deps.stripe && deps.publishableKey);
+  const testMode = !!deps.testMode;
   return {
     status: 200,
-    body: { balance, costs: deps.costs, packs: CREDIT_PACKS, paymentsEnabled, publishableKey: paymentsEnabled ? deps.publishableKey : null, payments },
+    body: {
+      balance: funds.balance, paid: funds.paid, usable: deps.allowance && leftUsd !== undefined ? usableCredits(funds, leftUsd, deps.allowance.creditsPerUsd) : funds.balance,
+      costs: deps.costs, packs: CREDIT_PACKS, paymentsEnabled, publishableKey: paymentsEnabled ? deps.publishableKey : null, testMode,
+      payments: payments.filter((p) => testMode || p.mode !== 'test'),
+    },
   };
 }
 
@@ -89,6 +158,7 @@ export async function createPaymentIntent(authorization: string | null, rawBody:
   if (!parsed.success) return fail(400, 'bad_request', 'Choose one of the credit packs.');
   const { amountCents, attemptId } = parsed.data;
   const credits = calculateCredits(amountCents);
+  if ((await deps.store.funds(auth.uid)).blocked) return fail(409, 'payment_contested', 'An earlier payment is being contested with your bank, so new purchases are paused until that is settled.');
   try {
     const intent = await deps.stripe.paymentIntents.create(
       {
@@ -123,27 +193,27 @@ export async function confirmPayment(authorization: string | null, rawBody: unkn
   if (!parsed.success) return fail(400, 'bad_request', 'Missing payment identifier');
   try {
     const id = resolvePaymentIntentId(parsed.data.paymentIntentId);
-    const intent = await deps.stripe.paymentIntents.retrieve(id);
-    const payment = verifyPaymentIntent(intent, auth.uid);
-    const grant = await deps.store.grantPayment(payment, 'confirm');
+    const grant = await deps.store.syncPayment(await fetchPayment(deps.stripe, id, auth.uid), 'confirm');
     if (grant.status === 'other_user') return fail(409, 'other_user', 'This payment was already credited to a different account.');
-    return { status: 200, body: { success: true, creditsAdded: grant.credits, balance: grant.balance, alreadyConfirmed: grant.status === 'duplicate' } };
+    return { status: 200, body: { success: true, creditsAdded: grant.credits, balance: grant.balance, alreadyConfirmed: grant.status !== 'granted' } };
   } catch (error) {
     if (error instanceof PaymentValidationError) {
       const status = error.code === 'user_mismatch' ? 403 : error.code === 'not_succeeded' ? 409 : 400;
       return fail(status, error.code, error.message);
     }
-    const stripeCode = (error as { code?: string })?.code;
-    if (stripeCode === 'resource_missing') return fail(404, 'not_found', 'Payment not found.');
+    if (isMissing(error)) return fail(404, 'not_found', 'Payment not found.');
     console.error('Payment confirmation failed', error instanceof Error ? error.message : error);
     return fail(500, 'confirm_failed', 'Payment confirmation failed. If you were charged, your credits will be added automatically shortly.');
   }
 }
 
+const CHARGE_EVENTS = /^charge\.(refunded|refund\.updated|dispute\.(created|updated|closed|funds_withdrawn|funds_reinstated))$/;
+
 /**
- * POST /api/stripe/webhook: backup path for when the buyer closes the tab
- * before confirmation. Only `payment_intent.succeeded` events with a valid
- * Stripe signature grant credits, through the same idempotent grant.
+ * POST /api/stripe/webhook: adds credits when the buyer closes the tab before
+ * confirmation, and takes them back when a payment is refunded or contested.
+ * An event with a valid Stripe signature only says which payment to look at;
+ * its state is read from Stripe, so events may arrive twice or out of order.
  */
 export async function handleStripeWebhook(rawBody: string, signature: string | null, deps: CreditsDeps): Promise<Result<{ received: true; action: string }>> {
   if (!deps.stripe || !deps.webhookSecret) return fail(503, 'payments_not_configured', 'Stripe webhook is not configured.');
@@ -154,16 +224,29 @@ export async function handleStripeWebhook(rawBody: string, signature: string | n
   } catch {
     return fail(400, 'bad_signature', 'Invalid Stripe signature.');
   }
-  if (event.type !== 'payment_intent.succeeded') return { status: 200, body: { received: true, action: 'ignored' } };
-  const intent = event.data.object as PaymentIntentLike;
-  if (intent?.metadata?.app !== PAYMENT_APP_TAG) return { status: 200, body: { received: true, action: 'ignored_other_app' } };
+  const paid = event.type === 'payment_intent.succeeded';
+  if (!paid && !CHARGE_EVENTS.test(event.type)) return { status: 200, body: { received: true, action: 'ignored' } };
+  const object = event.data.object as PaymentIntentLike & { payment_intent?: string | { id: string } | null };
+  if (paid && object?.metadata?.app !== PAYMENT_APP_TAG) return { status: 200, body: { received: true, action: 'ignored_other_app' } };
+  const id = paid ? object.id : typeof object.payment_intent === 'object' ? object.payment_intent?.id : object.payment_intent;
+  if (!id) return { status: 200, body: { received: true, action: 'ignored' } };
   try {
-    const payment = verifyPaymentIntent(intent);
-    const grant = await deps.store.grantPayment(payment, 'webhook');
+    const asOf = Date.now();
+    let intent: PaymentIntentLike;
+    try {
+      intent = await deps.stripe.paymentIntents.retrieve(id, { expand: ['latest_charge'] });
+    } catch (error) {
+      if (!isMissing(error)) throw error;
+      if (!paid) return { status: 200, body: { received: true, action: 'ignored_other_app' } };
+      intent = object;
+    }
+    if (intent.metadata?.app !== PAYMENT_APP_TAG) return { status: 200, body: { received: true, action: 'ignored_other_app' } };
+    const grant = await deps.store.syncPayment(await paymentState(deps.stripe, intent, undefined, asOf), 'webhook');
+    if (grant.status !== 'other_user' && grant.reversed) await deps.onReversed?.(intent.metadata.userId);
     return { status: 200, body: { received: true, action: grant.status } };
   } catch (error) {
     if (error instanceof PaymentValidationError) {
-      console.error('Webhook payment rejected', error.code, intent.id);
+      console.error('Webhook payment rejected', error.code, id);
       return { status: 200, body: { received: true, action: `rejected_${error.code}` } };
     }
     // Let Stripe retry on storage errors; the grant is idempotent.
