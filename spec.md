@@ -61,7 +61,7 @@ OpenTree is a fully client-rendered Next.js app. Users authenticate via Firebase
 | Google OAuth | ✅ | Popup-based |
 | Email link (passwordless) | ✅ | Email stored in localStorage for return trip |
 | Password reset | ✅ | |
-| AI researcher | ✅ | An autonomous researcher for owners and editors: searches the web, reads pages, books, and scans, follows several branches at once, and has a second model challenge each find. Well-supported people, links, and facts are saved with the quoted source; probable and possible leads stay outside the tree until someone adds them. Runs on the server after the page closes, within a credit limit chosen per run. Undo (see `docs/AI_RESEARCHER.md`) |
+| AI researcher | ✅ | An autonomous researcher for owners and editors: searches the web, reads pages, books, and scans, follows several branches at once, and has a second model challenge each find. Well-supported people, links, and facts are saved with the quoted source; probable and possible leads stay outside the tree until someone adds them. Runs on the server after the page closes, within a credit limit chosen per run (150 to 10,000). Pause, stop, and undo (see `docs/AI_RESEARCHER.md`) |
 | Photos, letters and memories | ✅ | Drop in photos, papers, and typed or spoken memories: transcribed, translated, and matched to the tree, then reviewed before anything is saved. Originals are kept, photo restoration makes a separate copy, and undo takes it all back (see `docs/FAMILY_MATERIAL.md`) |
 | Free family search | ✅ | One button climbs the tree in parallel through Wikidata, Open Archives, Wikipedia, Wikimedia Commons and the Internet Archive. Cited people, links, facts, biographies and portraits are saved as they are found; uncertain matches wait for review. Pause, resume after reload, undo. FamilySearch is built but needs an approved key (see `docs/RESEARCH.md`) |
 | First tree | ✅ | Sketch a family on a chart, start from a famous family, or import a GEDCOM; research starts at once |
@@ -81,8 +81,8 @@ OpenTree is a fully client-rendered Next.js app. Users authenticate via Firebase
 | Inferred step-relationships | ✅ | Computed on person detail page |
 | Relationship calculator | ✅ | Common ancestors; greats, cousins N× removed, half, step, in-law; path of people with plain-English steps; relationship to home person on person pages |
 | Evidence grading | ✅ | Per-fact strong / moderate / weak / unsourced from source type, independence, and QUAY; family trees never count as evidence |
-| AI research assistant | ✅ | Person page tab for owners and editors: questions answered from tree data with fact citations, next research steps plus free record-search links, and life-story polish. Living people are redacted server-side; flags invented years and names; $20/month cap and per-user rate limits; disabled without `AI_GATEWAY_API_KEY` (see `docs/AI_ASSISTANT.md`) |
-| AI credits | ✅ | 1,000 free credits; assistant requests cost 10/15/20; credit packs via Stripe (BotMuseum's tiers and flow: PaymentIntent + Elements, server confirmation, plus a `payment_intent.succeeded` webhook), granted idempotently; balances written only by the server (see `docs/PAYMENTS.md`) |
+| AI research assistant | ✅ | Person page tab for owners and editors: questions answered from tree data with fact citations, next research steps plus free record-search links, and life-story polish. Living people are redacted server-side; flags invented years and names; free use within $20/month and per-user rate limits; disabled without `AI_GATEWAY_API_KEY` (see `docs/AI_ASSISTANT.md`) |
+| AI credits | ✅ | 1,000 free credits; assistant requests cost 10/15/20; credit packs via Stripe (BotMuseum's tiers and flow: PaymentIntent + Elements, server confirmation, plus a webhook for payments, refunds, and disputes), granted idempotently; the $99.99 pack is offered where people start research or run low, and they go on where they were; bought credits work beyond the $20/month free allowance, up to what was paid; test payments never count in production; balances written only by the server (see `docs/PAYMENTS.md`) |
 | Family book and narration | ✅ | Chapters by generation and everyone from A to Z, with sources; read aloud by the device or an AI voice; print or PDF; living people left out unless an editor includes them (see `docs/FAMILY_EXPERIENCE.md`) |
 | Interviews and questions | ✅ | Questions for one relative worked out from gaps in the tree; copy, print, or record and transcribe; answers are reviewed before saving; nothing is sent |
 | Children's storybooks | ✅ | Illustrated AI stories around a deceased ancestor's facts, always labeled, with a checked "What is true?" page |
@@ -138,7 +138,7 @@ No third-party analytics, or email delivery beyond Firebase Auth emails.
 - **Validation:** Zod schemas in `src/lib/utils/validation.ts`
 - **Visualization:** D3 selection/zoom/transition + custom layout (not d3-hierarchy)
 - **Security:** `firestore.rules` and `storage.rules` — no server-side enforcement layer
-- **No Server Actions or cron**. The one background job is the AI researcher's queue worker (`/api/queues/ai-research`, reachable only by Vercel Queues). `src/proxy.ts` is limited to cookie-based route redirects. The API routes are `/api/session` (UI cookie), `/api/research/*` (read-only proxies to public genealogy sources: signed-in users only, fixed host list, rate limited), the credits and Stripe routes, and `/api/ai/*` (the AI assistant: firebase-admin token verification, server-side data loading with living-person redaction, Vercel AI Gateway, and the monthly budget in the admin-only `aiUsage` collection)
+- **No Server Actions or cron**. The one background job is the AI researcher's queue worker (`/api/queues/ai-research`, reachable only by Vercel Queues). `src/proxy.ts` is limited to cookie-based route redirects. The API routes are `/api/session` (UI cookie), `/api/research/*` (read-only proxies to public genealogy sources: signed-in users only, fixed host list, rate limited), the credits and Stripe routes, and `/api/ai/*` (the AI assistant: firebase-admin token verification, server-side data loading with living-person redaction, Vercel AI Gateway, and the monthly allowance for free use in the admin-only `aiUsage` collection)
 
 ### Data model
 
@@ -374,7 +374,8 @@ Ordered by product impact and dependency. Each item is sized for one focused com
 - Every saved find quotes a source that code has confirmed contains the quote, and has passed an independent second model
 - Probable and possible leads are never mixed into the tree
 - Continues after the page is closed; repeated or interrupted work adds nobody twice
-- Each run has a credit limit, and the monthly site budget still applies
+- Each run has a credit limit. Free credits stay within the monthly site allowance; bought ones are limited by what was paid
+- A run can be paused, continued, stopped, and undone
 
 **Implementation note (Dec 2026):** `src/lib/researcher/`, `src/lib/server/researcher/`, `src/components/researcher/`. See `docs/AI_RESEARCHER.md`.
 

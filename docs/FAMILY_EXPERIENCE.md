@@ -49,7 +49,7 @@ The most each piece can take is set aside first; what it really cost is charged 
 | Storybook text | 10 credits | 30 |
 | One storybook picture | 7 credits | 14 |
 
-The monthly site budget in [AI_ASSISTANT.md](AI_ASSISTANT.md) applies too.
+On free credits the site's monthly allowance in [AI_ASSISTANT.md](AI_ASSISTANT.md) applies; bought credits work beyond it ([PAYMENTS.md](PAYMENTS.md)).
 
 ## Privacy
 

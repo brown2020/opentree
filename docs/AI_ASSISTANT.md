@@ -47,18 +47,19 @@ The service account bypasses Firestore rules, so it only ever runs on the server
 
 ## Credits
 
-Each assistant request costs credits: ask 10, research steps 15, story 20. Everyone starts with 1,000 free credits and can buy more with Stripe. Credits are taken before the model call and refunded if the request fails or the monthly cap blocks it. See `docs/PAYMENTS.md`.
+Each assistant request costs credits: ask 10, research steps 15, story 20. Everyone starts with 1,000 free credits and can buy more with Stripe. Credits are taken before the model call and refunded if the request fails or the monthly allowance blocks it. See `docs/PAYMENTS.md`.
 
-## The $20/month spend cap
+## The $20/month allowance for free use
 
-There are two independent limits. Set both.
+Free use by everyone together stays under $20 a month. Credits bought with a live payment are outside it: they are limited by what the buyer paid ([PAYMENTS.md](PAYMENTS.md)). There are two independent limits. Set both.
 
-1. **In-app (enforced by OpenTree).** Each request reserves its worst-case cost before calling the model: estimated input tokens plus the maximum output tokens, priced at the model's list price. If spent plus reserved would pass $20 for the calendar month (UTC), the request is refused with "This month's AI budget … has been reached". After the call, the actual cost is recorded (the gateway-reported cost when available, otherwise tokens × list price).
+1. **In-app (enforced by OpenTree).** Each request on free credits reserves its worst-case cost before calling the model: estimated input tokens plus the maximum output tokens, priced at the model's list price. If spent plus reserved would pass $20 for the calendar month (UTC), the request is refused with "This month's free AI use … is used up". After the call, the actual cost is recorded (the gateway-reported cost when available, otherwise tokens × list price).
    - Counters live in `aiUsage/{YYYY-MM}` and `aiUsage/{YYYY-MM}/users/{uid}`. Firestore rules deny all client access (default deny), so only the server can read or change them. No rules change was needed.
-   - The person page shows "AI budget this month: $x / $20".
-   - Rate limits: 5 requests per minute and 60 per day per user.
-2. **AI Gateway budget (enforced by Vercel, the real backstop).** Pick one:
-   - Dashboard: Vercel → *ignitechannel* team → **AI Gateway → API Keys** → the key used for `AI_GATEWAY_API_KEY` → set a **budget of $20** with a **monthly** refresh, plus 75% and 100% alerts. Alternatively, use **AI Gateway → Budgets** → project `opentree` → $20 monthly.
+   - `paidUsd` in the same document is what buyers' payments covered. It does not count toward the $20.
+   - The person page shows "Free AI this month: $x / $20" to people without bought credits.
+   - Rate limits: 5 requests per minute, and 60 per day on free credits.
+2. **AI Gateway budget (enforced by Vercel, the real backstop).** This limit stops everyone, buyers included, so once packs are sold it must be more than $20: add about $50 for each $99.99 pack expected in a month. Pick one:
+   - Dashboard: Vercel → *ignitechannel* team → **AI Gateway → API Keys** → the key used for `AI_GATEWAY_API_KEY` → set a **budget** (at least $20) with a **monthly** refresh, plus 75% and 100% alerts. Alternatively, use **AI Gateway → Budgets** → project `opentree` → monthly.
    - CLI:
      ```bash
      # a dedicated key with its own $20 monthly quota (then put it in AI_GATEWAY_API_KEY)

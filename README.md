@@ -19,8 +19,8 @@ Verified from the current codebase (v0.3.0):
 - Chart views stay fast at 3,000+ people; people search (name, Soundex, dates, places) with surname and place indexes
 - Person page: portrait, life story, and a journey through their life with a map that follows along, world events for context, and how each family link is known
 - Tree Checker data-quality rules and a relationship calculator with common ancestors
-- **AI research assistant** (person page, owners and editors only): ask questions answered only from the person's and close family's facts, with `F#` citations and evidence grades; get next research steps plus free FamilySearch, Find a Grave, and Chronicling America search links; polish a life story without changing recorded dates or places. Living people are redacted server-side, answers are grounding-checked, and spend is capped at $20/month. See [docs/AI_ASSISTANT.md](docs/AI_ASSISTANT.md)
-- **AI credits:** every account gets 1,000 free credits (ask 10, research steps 15, story 20). More can be bought as one-time Stripe credit packs, never a subscription: Starter $9.99 / 1,000, Top-Up $19.99 / 2,000, Researcher $49.99 / 5,000, Credit Pack $99.99 / 10,000. Failed requests are refunded. See [docs/PAYMENTS.md](docs/PAYMENTS.md). Everything else in OpenTree is free
+- **AI research assistant** (person page, owners and editors only): ask questions answered only from the person's and close family's facts, with `F#` citations and evidence grades; get next research steps plus free FamilySearch, Find a Grave, and Chronicling America search links; polish a life story without changing recorded dates or places. Living people are redacted server-side, answers are grounding-checked, and free use is capped at $20/month for the whole site. See [docs/AI_ASSISTANT.md](docs/AI_ASSISTANT.md)
+- **AI credits:** every account gets 1,000 free credits (ask 10, research steps 15, story 20). More can be bought as one-time Stripe credit packs, never a subscription: Starter $9.99 / 1,000, Top-Up $19.99 / 2,000, Researcher $49.99 / 5,000, Credit Pack $99.99 / 10,000. Bought credits work for every AI feature and beyond the site's monthly cap on free use. Failed requests are refunded. See [docs/PAYMENTS.md](docs/PAYMENTS.md). Everything else in OpenTree is free
 - Sharing: invite by email (viewer/editor), pending invites; public tree route `/tree/[treeId]/public`
 - Living-person privacy: no death record and born under 100 years ago means only the owner and editors see details
 - Activity feed, user settings (profile, password, theme), dark mode (system/light/dark)
@@ -129,7 +129,7 @@ Optional, for the AI research assistant and credits. Names without `NEXT_PUBLIC_
 | `FIREBASE_ADMIN_CLIENT_EMAIL`, `FIREBASE_ADMIN_PRIVATE_KEY` | Service account for server-side Firestore (assistant data, usage counters, credit balances) |
 | `FIREBASE_ADMIN_PROJECT_ID` | Optional; defaults to `NEXT_PUBLIC_FIREBASE_PROJECT_ID` |
 | `AI_GATEWAY_MODEL` | Optional model override |
-| `AI_MONTHLY_BUDGET_USD` | Optional in-app monthly cap; defaults to 20, values above 20 are ignored |
+| `AI_MONTHLY_BUDGET_USD` | Optional in-app monthly cap on free use; defaults to 20, values above 20 are ignored |
 | `AI_ASSISTANT_DISABLED` | Optional; `1` turns the assistant off |
 | `STRIPE_SECRET_KEY`, `NEXT_PUBLIC_STRIPE_KEY`, `STRIPE_WEBHOOK_SECRET` | Credit-pack purchases. Without them the credits page shows "Payments are not configured" |
 | `NEXT_PUBLIC_STRIPE_PRODUCT_NAME`, `AI_FREE_CREDITS`, `AI_CREDITS_ASK`, `AI_CREDITS_RESEARCH`, `AI_CREDITS_STORY` | Optional overrides |

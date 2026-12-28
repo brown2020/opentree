@@ -27,10 +27,12 @@ If the queue cannot be reached, the run moves on one slice at a time and an open
 
 ## Cost controls
 
-- **Per run.** The user picks 150, 500, or 1,000 credits before starting. They are taken up front, and what is not used comes back at the end. A run cannot go past them: each person's worst-case cost is set aside before work on them begins.
-- **Per month.** The $20 site-wide AI budget in [AI_ASSISTANT.md](AI_ASSISTANT.md) also covers research. A run that reaches it stops and says so. The largest run may use $5, so $20 covers about four of those a month.
+- **Per run.** The user picks 150, 500, 1,000, 2,500, 5,000, or 10,000 credits before starting. They are taken up front, and what is not used comes back when it pauses or ends. A run cannot go past them: each person's worst-case cost is set aside before work on them begins.
+- **Who pays.** Free credits share the site's $20 a month. Bought credits are paid for by the buyer's own payment and go on when the $20 is used up ([PAYMENTS.md](PAYMENTS.md)). A run can use both: the free ones go first. The two largest sizes can cost more than $20, so they always need bought credits.
 - **Rate.** One dollar of AI cost is 200 credits (`AI_RESEARCH_CREDITS_PER_USD`).
-- One run per tree at a time. **Stop** ends it after the current step.
+- One run per tree at a time.
+- **Pause** finishes the people being looked into, gives the unused credits back, and keeps the place. **Go on** takes them again and carries on, for the person who started it. **Stop** ends the run after the current step. **Undo** works on a paused or finished run, however large.
+- A refund or dispute of the payment behind a run stops it. What it had found stays.
 
 ## Safety
 

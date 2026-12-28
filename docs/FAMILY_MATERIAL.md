@@ -31,7 +31,7 @@ The most each piece of work can take is set aside first. What it really cost is 
 | Writing down three minutes of speech | 8 credits |
 | Restoring one photo | 25 credits |
 
-The monthly site budget in [AI_ASSISTANT.md](AI_ASSISTANT.md) applies here too. Vercel accepts requests up to 4.5 MB, so larger photos are sent to be read as a smaller copy. The original file is what is kept.
+On free credits the site's monthly allowance in [AI_ASSISTANT.md](AI_ASSISTANT.md) applies; bought credits work beyond it ([PAYMENTS.md](PAYMENTS.md)). Vercel accepts requests up to 4.5 MB, so larger photos are sent to be read as a smaller copy. The original file is what is kept.
 
 ## Privacy and safety
 
