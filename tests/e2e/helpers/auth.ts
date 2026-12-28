@@ -31,10 +31,8 @@ export async function signInWithDemoAccount(
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign In' }).click();
-  await page.waitForURL((url) => !url.pathname.startsWith('/login'), {
-    timeout: 30_000,
-  });
-  expect(page.url()).not.toMatch(/\/login/);
+  // The form and the guest guard can both leave the page; waitForURL fails when the second cancels the first.
+  await expect(page).not.toHaveURL(/\/login/, { timeout: 30_000 });
   if (!options.allowUnverified) {
     // The app holds unverified accounts on /verify-email, so every signed-in page would time out.
     await Promise.race([

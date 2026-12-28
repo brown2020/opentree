@@ -20,7 +20,11 @@ const CONFIG = {
     "GCLOUD_PROJECT": "demo-opentree",
     "FIREBASE_PROJECT_ID": "demo-opentree",
     "FIREBASE_ADMIN_PROJECT_ID": "demo-opentree",
-    "AI_FAKE_MODEL": "1"
+    "AI_FAKE_MODEL": "1",
+    "STRIPE_SECRET_KEY": "sk_test_mock",
+    "NEXT_PUBLIC_STRIPE_KEY": "pk_test_mock",
+    "STRIPE_WEBHOOK_SECRET": "whsec_mock",
+    "STRIPE_MOCK_URL": "http://127.0.0.1:12111"
   },
   "playwrightArgs": []
 };
